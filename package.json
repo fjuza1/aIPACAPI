@@ -1,7 +1,7 @@
 {
     "type": "module",
     "name": "@fjuza1/auto-portfolio-admin-center-api",
-    "version": "0.0.1",
+    "version": "0.0.2",
     "scripts": {
         "serve": "node scripts/serve.mjs",
         "live": "npx netlify dev --live=aipac --context=dev",
