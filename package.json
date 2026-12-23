@@ -46,7 +46,6 @@
         "concurrently": "^10.0.5",
         "cypress": "^16.1.0",
         "esmock": "^2.7.6",
-        "lighthouse": "^13.5.0",
         "mocha": "^11.4.0",
         "netlify-cli": "^27.19.0",
         "process": "^0.11.10",
