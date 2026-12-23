@@ -1,6 +1,6 @@
 {
     "type": "module",
-    "name": "auto-portfolio-admin-center",
+    "name": "auto-portfolio-admin-center-api",
     "scripts": {
         "serve": "node scripts/serve.mjs",
         "live": "npx netlify dev --live=aipac --context=dev",
