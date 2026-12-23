@@ -1,6 +1,6 @@
 {
     "type": "module",
-    "name": "aIPACAPI",
+    "name": "auto-portfolio-admin-center-api",
     "version": "0.0.1",
     "scripts": {
         "serve": "node scripts/serve.mjs",
