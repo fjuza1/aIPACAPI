@@ -22,10 +22,6 @@ export function buildNetlifyArgs(env = process.env) {
         ...(offline ? ['--offline'] : []),
         '--internal-disable-edge-functions',
         '--geo=mock',
-        '--command',
-        'vite',
-        '--target-port',
-        '5173',
     ]
 }
 

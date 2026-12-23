@@ -60,7 +60,10 @@ export async function handler(event, context) {
     const secureCookie = headers?.['x-forwarded-proto'] === 'https' ? '; Secure' : ''
     // Prefer Netlify's verified user (production); fall back to decoding the cookie
     // locally (netlify dev doesn't populate clientContext.user for this flow).
-    const isNonDBQuery = process.env.NON_DB_RAWQUERY.split(',').map(q => q.trim()).includes(rawQuery)
+    const isNonDBQuery = (process.env.NON_DB_RAWQUERY ?? '')
+      .split(',')
+      .map(q => q.trim())
+      .includes(rawQuery)
     const user = resolveUser(context?.clientContext?.user, token)
 
     if (!isNonDBQuery) {

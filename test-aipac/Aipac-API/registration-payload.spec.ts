@@ -42,7 +42,7 @@ describe('registration signup payload', () => {
     const originalNonDbQuery = process.env.NON_DB_RAWQUERY
     const credentials = { email: 'registration-test@netlify.com', password: 'Example123!' }
     const message = 'Could not read Signup params'
-    process.env.NON_DB_RAWQUERY = ''
+    delete process.env.NON_DB_RAWQUERY
     globalThis.fetch = async () => new Response(JSON.stringify({ code: 400, msg: message }), {
       status: 400,
       headers: { 'Content-Type': 'application/json' },

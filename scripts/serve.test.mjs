@@ -14,15 +14,11 @@ test('resolves the executable declared by the installed Netlify CLI', () => {
     accessSync(executable)
 })
 
-test('loads linked-site environment variables by default', () => {
+test('starts Netlify Dev for serverless functions by default', () => {
     assert.deepEqual(buildNetlifyArgs({}), [
         'dev',
         '--internal-disable-edge-functions',
         '--geo=mock',
-        '--command',
-        'vite',
-        '--target-port',
-        '5173',
     ])
 })
 
@@ -32,19 +28,11 @@ test('runs offline only when explicitly requested', () => {
         '--offline',
         '--internal-disable-edge-functions',
         '--geo=mock',
-        '--command',
-        'vite',
-        '--target-port',
-        '5173',
     ])
     assert.deepEqual(buildNetlifyArgs({ NETLIFY_OFFLINE: 'TRUE' }), [
         'dev',
         '--offline',
         '--internal-disable-edge-functions',
         '--geo=mock',
-        '--command',
-        'vite',
-        '--target-port',
-        '5173',
     ])
 })
