@@ -1,0 +1,47 @@
+[build]
+  functions = "api"
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  SECRETS_SCAN_OMIT_KEYS = "DB_NAME, NETLIFY_IDENTITY_URL"
+  # This acts as your fallback/local default string
+  DB_NAME = "autoPortfolio" 
+
+# Remote Pull Requests
+[context.deploy-preview.environment]
+  DB_NAME = "autoPortfolioTest"
+
+# Remote Dev/Staging Branches
+[context.branch-deploy.environment]
+  DB_NAME = "autoPortfolioTest"
+
+[dev]
+  port = 4000
+  host = "localhost"
+  autoLaunch = false
+  ignorePaths = ["node_modules", ".git", "examples", ".netlify", ".parcel-cache"]
+
+[[edge_functions]]
+  path = "/*"
+  function = "test-access"
+
+# Add this section to route your API calls cleanly
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/:splat"
+  status = 200
+  force = true
+
+[[headers]]
+  for = "/*"
+
+  [headers.values]
+    # Same-origin API requests are covered by 'self'; frame origins are explicitly allowlisted.
+    Content-Security-Policy = "default-src 'none'; base-uri 'self'; connect-src 'self' wss: ws:; font-src 'self' https://fonts.gstatic.com; form-action 'self'; frame-ancestors 'none'; frame-src https://identity.netlify.com https://app.netlify.com; img-src 'self' data: https://www.gravatar.com https://*.dropboxusercontent.com; media-src 'self'; object-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com"
+    Permissions-Policy = "accelerometer=(), autoplay=(), camera=(), geolocation=(), gyroscope=(), microphone=(), payment=(), usb=()"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Strict-Transport-Security = "max-age=63072000"
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    X-Permitted-Cross-Domain-Policies = "none"

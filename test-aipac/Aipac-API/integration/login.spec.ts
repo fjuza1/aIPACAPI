@@ -1,0 +1,15 @@
+import { strict as assert } from 'node:assert'
+import { login } from '../support/auth.js'
+
+describe('Backend login integration', function () {
+  this.timeout(30_000)
+
+  it('@functional authenticates through the backend and reuses the HttpOnly session cookie', async () => {
+    const session = await login()
+    const response = await session.request('/.netlify/functions/app?type=user&action=sessionValidity')
+    assert.equal(response.status, 200)
+    const body = await response.json()
+    assert.ok(typeof body === 'object' && body !== null && 'session' in body)
+    assert.deepEqual(body.session, { valid: true })
+  })
+})
