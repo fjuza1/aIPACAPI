@@ -1,0 +1,11 @@
+#!/bin/sh
+# Adds --unstable-no-legacy-abort to `deno run` (Netlify edge runtime ignores deno.json).
+shim_dir=$(cd "$(dirname "$0")" && pwd)
+PATH=$(printf '%s' "$PATH" | tr ':' '\n' | grep -vxF "$shim_dir" | paste -sd: -)
+export PATH
+real=$(command -v deno) || { echo "deno not found on PATH" >&2; exit 127; }
+if [ "$1" = "run" ]; then
+  shift
+  exec "$real" run --unstable-no-legacy-abort "$@"
+fi
+exec "$real" "$@"
