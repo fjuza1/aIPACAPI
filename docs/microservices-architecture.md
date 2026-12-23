@@ -1,0 +1,333 @@
+# Proposed One-Month Architecture Plan
+
+This is a planning document, not a description of the current implementation.
+Its delivery scope and milestones are proposals; verify actual runtime behavior
+in `api/app.mjs`, the domain services, and their tests before treating a planned
+capability as available.
+
+## Goal
+
+Improve the existing application without splitting it into networked microservices yet. For one person working weekends with occasional weekday time, target 25-40 hours in one month. Keep one Netlify Function, one MongoDB database, and the current frontend. The code becomes easier to split later because each domain has a clear owner.
+
+## Keep
+
+- `api/app.mjs` remains the single Netlify Function entry point.
+- MongoDB remains one database.
+- Netlify Identity manages login, users, roles, passwords, and sessions.
+- `src/js/Views/SettingsView.js` keeps device-only settings in `localStorage`.
+- Dropbox remains the file store; MongoDB stores file metadata or paths only.
+
+Do not build a custom users service, API gateway, new containers, message queues, or separate databases this month.
+
+### Authentication tests
+
+`npm run test:unit` keeps service tests offline with mock identities. Run
+`npm run test:api:integration` against a running backend to verify real login and
+cookie-authenticated session validation. Start the local backend separately with
+`npm run serve`, or set `BASE_URL` to the remote test deployment.
+
+`npm run serve` uses the installed Netlify CLI directly, in offline mode with
+mock geolocation, to avoid CLI network lookups during local startup. Netlify starts
+Vite directly on port 5173 instead of invoking `npm run start`, avoiding nested
+npm and shell processes. Vite hot reloading remains enabled. `npm run ci` and
+`npm run e2e` use the same command. Netlify's esbuild and Deno workers are still
+required for functions and edge functions.
+Provide required backend environment variables locally: offline mode does not
+fetch them from Netlify, and backend calls to external services still require
+network access. Use `npx netlify dev` when connected Netlify CLI features are
+needed; `npm run live` also remains connected.
+
+API integration tests share Cypress's `test-aipac/cypress.env.json` settings:
+`TEST_USER_EMAIL`, `TEST_USER_PASSWORD`, `BASE_URL` (or `baseUrl`), and
+`TEST_ACCESS_TOKEN` for protected Test/Stage deployments. Process environment
+values override the local file; `CYPRESS_`-prefixed values take precedence over
+unprefixed values of the same name. Never commit credentials. The API login helper
+exchanges the deployment access token when needed, posts credentials to the same
+backend login endpoint as Cypress, and reuses its HttpOnly `nf_jwt` cookie.
+
+This month's implementation scope is **skills and projects only**. Journey and certification schemas remain the future target, but their backend and UI work is deferred.
+
+## Existing Collections
+
+The database already contains `skills`, `projects`, `journey`, `certifications`, `list_levels`, `list_categories`, `list_types`, `file_whitelist`, and `folder_id_blacklist`. Keep these collections. Do not create replacement collections or copy their data this month.
+
+`auditEvents` is the only new collection in this plan. For `skills` and `projects`, use one migration script to backfill the new fields on existing documents, resolve duplicate normalized names, then create indexes and apply validators with `collMod`. Do not apply a validator that requires new fields before the backfill completes.
+
+### Lookup Catalogs And Upload Controls
+
+Keep these existing collections as lookup catalogs (ciselniky); they are shared reference data, not separate microservices:
+
+| Collection              | Purpose                                               | Current access path                                                    |
+| ----------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------- |
+| `list_categories`     | Allowed skill categories                              | `api/services/lists.mjs` and `api/validators/skills_validator.mjs` |
+| `list_levels`         | Allowed skill levels                                  | `api/services/lists.mjs`                                             |
+| `list_types`          | Allowed project types                                 | `api/services/lists.mjs`                                             |
+| `file_whitelist`      | Allowed upload MIME types                             | `api/validators/dbx_validator.mjs`                                   |
+| `folder_id_blacklist` | Dropbox destination paths where uploads are forbidden | `api/validators/dbx_validator.mjs`                                   |
+
+`dbxFileValidator` must run before every Dropbox upload. It checks the MIME type against `file_whitelist`, rejects a destination path found in `folder_id_blacklist`, enforces the configured file-size limit, and checks the image-folder rule. The client must not bypass or decide these checks.
+
+## Simple Structure
+
+```mermaid
+flowchart LR
+    UI[Admin UI] --> API[api/app.mjs]
+    UI --> Identity[Netlify Identity]
+    API --> Identity
+    API --> Skills[Skills modules]
+    API --> Projects[Projects modules]
+    API --> Journeys[Journey modules]
+    API --> Certifications[Certification modules]
+    API --> Mongo[(MongoDB)]
+    API --> Dropbox[Dropbox]
+```
+
+Keep the current folders as domain boundaries:
+
+| Domain          | Current location                      | This month                                                                    |
+| --------------- | ------------------------------------- | ----------------------------------------------------------------------------- |
+| Skills          | `api/services/skills/`              | Add standard fields, validation, and audit writes.                            |
+| Projects        | `api/services/projects/`            | Add standard fields, validation, and audit writes.                            |
+| Journeys        | `api/services/journeys/`            | Deferred.                                                                     |
+| Certifications  | Existing`certifications` collection | Deferred.                                                                     |
+| Lookup catalogs | `api/services/lists.mjs`            | Keep`list_categories`, `list_levels`, and `list_types` as-is.           |
+| Upload controls | `api/validators/dbx_validator.mjs`  | Keep`file_whitelist` and `folder_id_blacklist` enforced for every upload. |
+| Files           | `api/services/files/`               | Keep as-is unless a feature needs a change.                                   |
+
+## Standard Record Fields
+
+Apply this MongoDB `$jsonSchema` validator to skills and projects this month, alongside each collection's domain-specific fields. Apply it to journeys and certifications later.
+
+```json
+{
+  "$jsonSchema": {
+    "bsonType": "object",
+    "required": [
+      "createdAt",
+      "updatedAt",
+      "createdByUserId",
+      "updatedByUserId"
+    ],
+    "properties": {
+      "createdAt": { "bsonType": "date" },
+      "updatedAt": { "bsonType": "date" },
+      "createdByUserId": { "bsonType": "string" },
+      "updatedByUserId": { "bsonType": "string" }
+    }
+  }
+}
+```
+
+On create, the server writes creation and update timestamps with the authenticated user ID. The server gets user IDs from verified Netlify Identity claims. The browser never sends actor IDs or roles. MongoDB automatically creates `_id`, so clients do not provide it.
+
+## Uniqueness
+
+Make these values unique, ignoring case and surrounding whitespace:
+
+| Collection         | User-facing value | Stored key          | Unique index option  |
+| ------------------ | ----------------- | ------------------- | -------------------- |
+| `skills`         | `name`          | `normalizedName`  | `{ unique: true }` |
+| `projects`       | `name`          | `normalizedName`  | `{ unique: true }` |
+| `projects`       | `levelNumber`   | `levelNumber`     | `{ unique: true }` |
+| `certifications` | `title`         | `normalizedTitle` | `{ unique: true }` |
+
+```javascript
+db.skills.createIndex({ normalizedName: 1 }, { unique: true })
+db.projects.createIndex({ normalizedName: 1 }, { unique: true })
+db.projects.createIndex({ levelNumber: 1 }, { unique: true })
+db.certifications.createIndex({ normalizedTitle: 1 }, { unique: true })
+```
+
+On create and update, the server derives `normalizedName` or `normalizedTitle` with `trim().toLowerCase()`. These are internal fields: the client submits `name` or `title`, never a normalized value. Create the listed unique index on the normalized field; that index is the authoritative duplicate check and returns a `409 Conflict` for names that differ only by casing or surrounding whitespace. Do not use a unique MongoDB index for journey events because similar events may be legitimate.
+
+## Domain Schema Validators
+
+These validators match the current data fields. Apply them in place to the existing collections together with the shared record validator from the previous section. Do not rename current fields such as `levelNumber`, `imgPath`, `year`, or `date_obtained` during this one-month delivery.
+
+### Skills
+
+```json
+{
+  "$jsonSchema": {
+    "bsonType": "object",
+    "required": ["name", "normalizedName", "level", "levelNumber", "category"],
+    "properties": {
+      "name": { "bsonType": "string", "minLength": 1 },
+      "normalizedName": { "bsonType": "string", "minLength": 1 },
+      "level": { "bsonType": "string", "minLength": 1 },
+      "levelNumber": { "bsonType": "int", "minimum": 0 },
+      "category": { "bsonType": "string", "minLength": 1 },
+      "imgPath": { "bsonType": ["string", "null"] },
+      "description": { "bsonType": ["string", "null"] }
+    }
+  }
+}
+```
+
+### Projects
+
+```json
+{
+  "$jsonSchema": {
+    "bsonType": "object",
+    "required": ["name", "normalizedName", "levelNumber", "description", "types"],
+    "properties": {
+      "name": { "bsonType": "string", "minLength": 1 },
+      "normalizedName": { "bsonType": "string", "minLength": 1 },
+      "levelNumber": { "bsonType": "int", "minimum": 0 },
+      "description": { "bsonType": "string" },
+      "types": {
+        "bsonType": "array",
+        "minItems": 1,
+        "items": { "bsonType": "string" }
+      },
+      "url": { "bsonType": ["string", "null"] },
+      "imgPath": { "bsonType": ["string", "null"] }
+    }
+  }
+}
+```
+
+`levelNumber` is the current project display order. The existing unique `{ displayOrder: 1 }` plan becomes unique `{ levelNumber: 1 }` so it matches the current data without a rename.
+
+### Journeys
+
+```json
+{
+  "$jsonSchema": {
+    "bsonType": "object",
+    "required": ["year", "content"],
+    "properties": {
+      "year": { "bsonType": "string", "pattern": "^[0-9]{4}$" },
+      "content": { "bsonType": "string", "minLength": 1 }
+    }
+  }
+}
+```
+
+Keep `year` as a four-digit string this month because that is the current data format. A later migration may add a full date when the UI needs ordering inside a year.
+
+### Certifications
+
+```json
+{
+  "$jsonSchema": {
+    "bsonType": "object",
+    "required": [
+      "platform",
+      "title",
+      "normalizedTitle",
+      "instructor",
+      "date_obtained",
+      "date_started",
+      "cert_url",
+      "length"
+    ],
+    "properties": {
+      "platform": { "bsonType": "string", "minLength": 1 },
+      "title": { "bsonType": "string", "minLength": 1 },
+      "normalizedTitle": { "bsonType": "string", "minLength": 1 },
+      "instructor": { "bsonType": "string", "minLength": 1 },
+      "date_obtained": { "bsonType": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+      "date_started": { "bsonType": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+      "cert_url": { "bsonType": "string", "minLength": 1 },
+      "length": { "bsonType": "string", "minLength": 1 }
+    }
+  }
+}
+```
+
+Keep the current ISO date strings and human-readable `length` in this month. Converting dates to BSON dates and durations to minutes is deferred until the UI needs date arithmetic or duration filtering.
+
+## Audit History
+
+Add one shared `auditEvents` collection. Write one event after each successful create, update, delete, or restore of a skill, project, journey, or certification.
+
+```json
+{
+  "$jsonSchema": {
+    "bsonType": "object",
+    "required": [
+      "action",
+      "actorUserId",
+      "resourceType",
+      "resourceId",
+      "changedFields",
+      "occurredAt"
+    ],
+    "properties": {
+      "action": { "bsonType": "string" },
+      "actorUserId": { "bsonType": "string" },
+      "resourceType": {
+        "bsonType": "string",
+        "enum": ["skill", "project", "journey", "certification"]
+      },
+      "resourceId": { "bsonType": "objectId" },
+      "changedFields": {
+        "bsonType": "array",
+        "items": { "bsonType": "string" }
+      },
+      "occurredAt": { "bsonType": "date" }
+    }
+  }
+}
+```
+
+Keep this small in the first month: record the action, actor, target, field names, and time. Do not store full before/after snapshots yet. Never store passwords, tokens, cookies, or secrets.
+
+Indexes: `{ resourceType: 1, resourceId: 1, occurredAt: -1 }` and `{ actorUserId: 1, occurredAt: -1 }`.
+
+## Deletion
+
+Records are deleted permanently (hard delete) when a user requests deletion. The delete operation removes the record from the database completely and cannot be restored. An audit event is written immediately before deletion to preserve a record of what was deleted and by whom.
+
+Delete operations cannot be undone. Implement a confirmation dialog on the client to prevent accidental deletions. After deletion, the normalized name/title becomes available for reuse by new records.
+
+## Four-Week Delivery Plan
+
+### Week 1: Skills foundation
+
+1. Add helpers for verified actor ID, timestamps, normalized text, and duplicate-key-to-409 handling.
+2. Add standard fields and `normalizedName` to skill create/update operations.
+3. Backfill existing skill documents, check for duplicate normalized names, then add the skills unique index.
+4. Test duplicate handling.
+
+### Week 2: Projects foundation
+
+1. Apply the same standard fields and audit writes to projects.
+2. Backfill existing project documents, check for duplicate normalized names and `levelNumber` values, then add unique indexes.
+3. Add delete endpoint for projects (permanent removal).
+
+### Week 3: Delete and audit API
+
+1. Create `auditEvents` collection, indexes, and a small insert helper.
+2. Add delete endpoint for skills and projects that writes an audit event before permanently removing the record.
+3. Write audit events for all skill and project mutations (create, update, delete).
+4. Test that deleted records no longer appear in list queries.
+
+### Week 4: Testing and cleanup
+
+1. Add focused tests for skill/project create, duplicate rejection, delete, and audit event creation.
+2. Verify Netlify Identity authorization still blocks unauthenticated and reader write requests.
+3. Run `npm run build`, manually test existing skill/project flows, and deploy.
+4. Record deferred work: journeys, certifications, soft delete with restore (if needed), cross-device settings, and complete audit snapshots.
+
+## Changes By File
+
+| File or folder                   | Change                                                                                |
+| -------------------------------- | ------------------------------------------------------------------------------------- |
+| `api/app.mjs`                  | Add skill/project delete route branches; pass verified user ID to mutations.          |
+| `api/services/skills/`         | Add standard fields, uniqueness, delete, and audit calls.                             |
+| `api/services/projects/`       | Add standard fields, uniqueness, delete, and audit calls.                             |
+| `api/services/auditEvents.mjs` | Create small shared helper to insert audit events.                                    |
+| `api/shared/helpers.mjs`       | Add only reusable MongoDB update/query helpers needed by the domains.                 |
+| `api/validators/`              | Extend the existing skill and project validators.                                     |
+| `api/playground/indexing/`     | Add a one-time, repeatable backfill/index migration for existing skills and projects. |
+
+## Done When
+
+1. Skills and projects can be created and updated with timestamps and actor IDs.
+2. Skills and projects reject duplicates with `409`.
+3. Each skill/project mutation (create, update, delete) produces one audit event.
+4. Skills and projects can be permanently deleted and are removed from the database.
+5. Existing login, dashboard, build, and deployment still work.
