@@ -1,7 +1,7 @@
 {
     "type": "module",
-    "name": "@fjuza1/aIPACAPI",
-    "version": "0.0.5",
+    "name": "@fjuza1/aipacapi",
+    "version": "0.0.1",
     "scripts": {
         "serve": "node scripts/serve.mjs",
         "live": "npx netlify dev --live=aipac --context=dev",
