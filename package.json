@@ -1,6 +1,6 @@
 {
     "type": "module",
-    "name": "@fjuza1/aipacapi",
+    "name": "@fjuza1/aipac-api",
     "version": "0.0.1",
     "scripts": {
         "serve": "node scripts/serve.mjs",
