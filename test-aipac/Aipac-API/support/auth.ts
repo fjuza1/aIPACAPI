@@ -48,7 +48,7 @@ export async function login(options: LoginOptions = {}) {
   if (requiresTestAccess(baseUrl)) {
     const token = env.TEST_ACCESS_TOKEN
     if (typeof token !== 'string' || !token) {
-      throw new Error('Set CYPRESS_TEST_ACCESS_TOKEN to access the protected Test or Stage site')
+      throw new Error('Set TEST_ACCESS_TOKEN to access the protected Test or Stage site')
     }
     const response = await request('/_ci/access', {
       method: 'POST',

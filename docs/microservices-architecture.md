@@ -74,8 +74,9 @@ Test mode defaults to local. Put `TEST_EMAIL`, `TEST_PASSWORD`, and optionally
 `BASE_URL` in the gitignored `test-aipac/.env`. Those values override process
 values in local mode. If `BASE_URL` is unset, it defaults to
 `http://localhost:4000`. Legacy `test-aipac/cypress.env.json`,
-`TEST_USER_EMAIL`/`TEST_USER_PASSWORD`, `baseUrl`, and `CYPRESS_` variables
-remain supported; `.env` takes precedence over the JSON file.
+`TEST_USER_EMAIL`/`TEST_USER_PASSWORD`, `baseUrl`, and their `CYPRESS_`
+aliases remain supported; `.env` takes precedence over the JSON file. Use
+`TEST_ACCESS_TOKEN` for deployment access.
 
 Set `TEST_ENV=ci` to use process environment variables without reading local
 test environment files, even when running locally. `CI=true` or `CIRCLECI=true`

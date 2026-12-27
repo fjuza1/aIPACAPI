@@ -145,7 +145,7 @@ describe('API backend login helper', () => {
     await assert.rejects(login({
       environment: { ...credentials, BASE_URL: 'https://test--autoportfolioadmincenter.netlify.app' },
       fetch: send,
-    }), /CYPRESS_TEST_ACCESS_TOKEN/)
+    }), /Set TEST_ACCESS_TOKEN/)
   })
 
   it('@security rejects failed login responses without exposing response bodies', async () => {
