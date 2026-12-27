@@ -99,11 +99,14 @@ The integration suite contacts the live test deployment.
 
 ### Manual CircleCI build
 
-In the CircleCI project, select **Trigger Pipeline**, select the `prod` branch,
-and set `run_prod` to `true`. The parameter defaults to `false`, so ordinary
-git pushes do not run the production workflow. To prevent CircleCI from
-creating pipelines on pushes, remove the production pipeline's automatic
-triggers in CircleCI project settings.
+With `run_prod=false` (the default), a pipeline runs only the test job on any
+branch. If automatic push triggers are enabled in CircleCI, pushes run these
+tests too.
+
+To run the production build, select **Trigger Pipeline** in CircleCI, select
+the `prod` branch, and set `run_prod` to `true`. This runs tests followed by
+the production approval and build. Setting `run_prod=true` on another branch
+does not run either workflow.
 
 The API can trigger the workflow with the CircleCI v2 pipeline endpoint
 (replace the project slug if the project's VCS integration uses a different

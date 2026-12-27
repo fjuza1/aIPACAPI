@@ -58,6 +58,12 @@ jobs:
           path: function-build
 
 workflows:
+  tests-only:
+    when:
+      not: << pipeline.parameters.run_prod >>
+    jobs:
+      - test
+
   prod:
     when:
       and:
