@@ -29,63 +29,7 @@ jobs:
       - store_artifacts:
           path: test-reports
 
-  build:
-    docker:
-      - image: cimg/base:current
-    resource_class: medium.gen2
-    steps:
-      - checkout
-      - setup-node:
-          with:
-            node-version: "26.15"
-      - setup-node/install-packages
-      - run:
-          name: Package Netlify API function
-          command: npx --no-install netlify functions:build --src api --functions function-build
-      - store_artifacts:
-          path: function-build
-
 workflows:
-  stage-prod:
+  main:
     jobs:
-      - test:
-          filters: &stage-prod-branches
-            branches:
-              only:
-                - stage
-                - prod
-      - approve-stage:
-          type: approval
-          requires:
-            - test: [success, failed]
-          filters: *stage-prod-branches
-      - approve-prod:
-          type: approval
-          requires:
-            - test: [success, failed]
-          filters: *stage-prod-branches
-      - build:
-          name: build-stage
-          requires:
-            - approve-stage
-          filters: *stage-prod-branches
-      - build:
-          name: build-prod
-          requires:
-            - approve-prod
-          filters: *stage-prod-branches
-
-  test-dev-build:
-    jobs:
-      - approve-build:
-          type: approval
-          filters: &test-dev-branches
-            branches:
-              only:
-                - test
-                - dev
-      - build:
-          name: build-test-dev
-          requires:
-            - approve-build
-          filters: *test-dev-branches
+      - test

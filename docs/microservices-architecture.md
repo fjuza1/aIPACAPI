@@ -97,27 +97,6 @@ token must match the deployment's `TEST_ACCESS_TOKEN`; the login helper
 exchanges it for a cookie before authenticating. Never commit credentials.
 The integration suite contacts the live test deployment.
 
-### CircleCI build approvals
-
-Push to `stage` or `prod` to start the `stage-prod` workflow. Its test job runs
-first; after it succeeds or fails, `approve-stage` and `approve-prod` become
-available in CircleCI. Review the test results before approving either job.
-If tests failed, approving is an explicit decision to build anyway. Approving
-`approve-stage` starts only `build-stage`; approving `approve-prod` starts only
-`build-prod`. Approve both to allow the builds to run in parallel, or leave
-either approval pending. Cancel the workflow to stop both paths.
-
-Push to `test` or `dev` to start the separate `test-dev-build` workflow.
-Approve `approve-build` to build, or cancel the workflow. It does not run
-tests. In the CircleCI workflow page, select an approval job and choose Approve
-or Cancel.
-
-Each build packages the checked-out commit's Netlify API function and stores
-the package as an artifact. The stage and prod builds currently use the same
-source and command; they do not select separate branches, produce a frontend
-build, package the edge function, or deploy. The repository has no frontend
-build command configured.
-
 This month's implementation scope is **skills and projects only**. Journey and certification schemas remain the future target, but their backend and UI work is deferred.
 
 ## Existing Collections
