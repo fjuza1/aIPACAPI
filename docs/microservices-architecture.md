@@ -33,6 +33,11 @@ tests are not browser E2E tests.
 Each API integration test logs in before it runs using the configured test
 account.
 
+Mocha commands write JUnit XML to `test-results/` and an HTML report to
+`test-reports/`. CircleCI collects the XML as test results and saves the HTML
+as an artifact, including when tests fail. The HTML report blocks external
+scripts; its interactive charts are unavailable.
+
 `npm run test:api:registration` uses `TEST_EMAIL` and `TEST_PASSWORD` to
 register a dedicated disposable test account. If login succeeds, it deletes
 that account using the login's HttpOnly session cookie before registering it

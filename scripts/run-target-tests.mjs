@@ -14,11 +14,12 @@ export function targetTestPlan(kind, args, env = process.env, files) {
         throw new Error('Expected integration, account-lifecycle, or registration test runner.')
     }
     const testArgs = ['./node_modules/mocha/bin/mocha.js', '--no-config', '--node-option', 'import=tsx',
+        '--reporter', './scripts/mocha-reporter.cjs',
         ...(kind === 'integration' ? ['--require', './test-aipac/Aipac-API/support/integration-hooks.ts'] : []),
         '--timeout', '30000',
         ...(args.length ? args : [kind === 'integration' ? 'test-aipac/Aipac-API/integration/**/*.spec.ts' :
             kind === 'registration' ? 'test-aipac/Aipac-API/registration/**/*.spec.ts' : 'test-aipac/Aipac-API/lifecycle/**/*.spec.ts'])]
-    const childEnv = { ...env, ...settings }
+    const childEnv = { ...env, ...settings, MOCHA_REPORT_NAME: kind }
     return { localServer, settings, testArgs, childEnv }
 }
 

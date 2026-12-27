@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { spawn } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -14,6 +14,68 @@ function fixture(t) {
     const files = { localEnvFile: join(dir, '.env'), legacyEnvFile: join(dir, 'cypress.env.json') }
     return files
 }
+
+function reportDirectories(t) {
+    const dir = mkdtempSync(join(tmpdir(), 'aipac-reports-'))
+    t.after(() => rmSync(dir, { recursive: true, force: true }))
+    return { MOCHA_JUNIT_DIR: join(dir, 'junit'), MOCHA_HTML_DIR: join(dir, 'html') }
+}
+
+test('Mocha writes JUnit and HTML reports for passing and failing tests', async t => {
+    const dirs = reportDirectories(t)
+    const dir = mkdtempSync(join(tmpdir(), 'aipac-mocha-'))
+    t.after(() => rmSync(dir, { recursive: true, force: true }))
+    const file = join(dir, 'report.spec.cjs')
+    writeFileSync(file, "describe('report suite', () => { it('passes', () => {}); it('fails <script>alert(1)</script>', () => { throw new Error('expected failure') }) })\n")
+    const child = spawn(process.execPath, [
+        './node_modules/mocha/bin/mocha.js', '--no-config', '--reporter', './scripts/mocha-reporter.cjs', file,
+    ], { env: { ...process.env, ...dirs, MOCHA_REPORT_NAME: 'report-test' }, stdio: ['ignore', 'pipe', 'pipe'] })
+    let output = ''
+    child.stdout.on('data', data => { output += data })
+    child.stderr.on('data', data => { output += data })
+    const code = await new Promise((resolve, reject) => {
+        child.on('error', reject)
+        child.on('exit', resolve)
+    })
+    assert.equal(code, 1, output)
+    assert.match(output, /1 passing/)
+    assert.match(output, /1 failing/)
+    const xml = readFileSync(join(dirs.MOCHA_JUNIT_DIR, 'report-test.xml'), 'utf8')
+    assert.match(xml, /<testsuites>/)
+    assert.match(xml, /tests="2" failures="1" errors="0"/)
+    assert.match(xml, /<failure message="expected failure">expected failure/)
+    const html = readFileSync(join(dirs.MOCHA_HTML_DIR, 'report-test', 'node-test-report.html'), 'utf8')
+    assert.match(html, /Content-Security-Policy/)
+    assert.match(html, /expected failure/)
+    assert.match(html, /Failed: 1/)
+    assert.match(html, /&#x3c;script&#x3e;alert\(1\)&#x3c;\/script&#x3e;/i)
+    assert.doesNotMatch(html, /<script>alert\(1\)<\/script>/)
+})
+
+test('Mocha reports a failed setup hook as a failed test case', async t => {
+    const dirs = reportDirectories(t)
+    const dir = mkdtempSync(join(tmpdir(), 'aipac-hook-report-'))
+    t.after(() => rmSync(dir, { recursive: true, force: true }))
+    const file = join(dir, 'hook.spec.cjs')
+    writeFileSync(file, "describe('report suite', () => { beforeEach(() => { throw new Error('setup failed') }); it('never runs', () => {}) })\n")
+    const child = spawn(process.execPath, [
+        './node_modules/mocha/bin/mocha.js', '--no-config', '--reporter', './scripts/mocha-reporter.cjs', file,
+    ], { env: { ...process.env, ...dirs, MOCHA_REPORT_NAME: 'hook' }, stdio: ['ignore', 'pipe', 'pipe'] })
+    let output = ''
+    child.stdout.on('data', data => { output += data })
+    child.stderr.on('data', data => { output += data })
+    const code = await new Promise((resolve, reject) => {
+        child.on('error', reject)
+        child.on('exit', resolve)
+    })
+    assert.equal(code, 1, output)
+    const xml = readFileSync(join(dirs.MOCHA_JUNIT_DIR, 'hook.xml'), 'utf8')
+    assert.match(xml, /tests="1" failures="1" errors="0" skipped="0"/)
+    assert.match(xml, /<failure message="setup failed">/)
+    const html = readFileSync(join(dirs.MOCHA_HTML_DIR, 'hook', 'node-test-report.html'), 'utf8')
+    assert.match(html, /Failed: 1/)
+    assert.match(html, /setup failed/)
+})
 
 test('local settings override process settings and legacy JSON, with localhost as final fallback', t => {
     const files = fixture(t)
@@ -106,6 +168,7 @@ test('integration runner logs in before the test and uses the configured target'
         shell: true,
         env: {
             ...process.env,
+            ...reportDirectories(t),
             TEST_ENV: 'ci',
             BASE_URL: `http://127.0.0.1:${address.port}`,
             TEST_EMAIL: 'ci@example.test',
@@ -224,6 +287,7 @@ test('explicit account lifecycle runner deletes, registers, and logs in against 
     const child = spawn(process.execPath, ['scripts/run-target-tests.mjs', 'account-lifecycle'], {
         env: {
             ...process.env,
+            ...reportDirectories(t),
             TEST_ENV: 'ci',
             BASE_URL: `http://127.0.0.1:${server.address().port}`,
             TEST_EMAIL: 'regular@example.test',
@@ -288,6 +352,7 @@ test('registration runner succeeds on consecutive runs against a mock API', asyn
         const child = spawn(process.execPath, ['scripts/run-target-tests.mjs', 'registration'], {
             env: {
                 ...process.env,
+                ...reportDirectories(t),
                 TEST_ENV: 'ci',
                 BASE_URL: `http://127.0.0.1:${server.address().port}`,
                 TEST_EMAIL: 'ci@example.test',
