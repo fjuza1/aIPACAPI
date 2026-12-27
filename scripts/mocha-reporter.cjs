@@ -16,6 +16,10 @@ class MochaReporter {
             path.basename(this.output, path.extname(this.output))
         )
         new reporters.Spec(runner, options)
+        runner.on('fail', runnable => {
+            // Root hooks may not have a file, but XUnit requires one for relative paths.
+            if (!runnable.file) runnable.file = runnable.ctx?.currentTest?.file || ''
+        })
         this.xunit = new reporters.XUnit(runner, {
             ...options,
             reporterOptions: { ...reporterOptions, output: this.output, showRelativePaths: true },

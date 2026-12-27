@@ -77,6 +77,32 @@ test('Mocha reports a failed setup hook as a failed test case', async t => {
     assert.match(html, /setup failed/)
 })
 
+for (const hookType of ['beforeEach', 'beforeAll']) test(`Mocha writes complete JUnit XML when a root ${hookType} hook fails`, async t => {
+    const dirs = reportDirectories(t)
+    const dir = mkdtempSync(join(tmpdir(), 'aipac-root-hook-'))
+    t.after(() => rmSync(dir, { recursive: true, force: true }))
+    const hook = join(dir, 'root-hook.cjs')
+    const file = join(dir, 'root-hook.spec.cjs')
+    writeFileSync(hook, `exports.mochaHooks = { ${hookType}() { throw new Error('root setup failed') } }\n`)
+    writeFileSync(file, "describe('report suite', () => { it('never runs', () => {}) })\n")
+    const child = spawn(process.execPath, [
+        './node_modules/mocha/bin/mocha.js', '--no-config', '--require', hook,
+        '--reporter', './scripts/mocha-reporter.cjs', file,
+    ], { env: { ...process.env, ...dirs, MOCHA_REPORT_NAME: 'root-hook' }, stdio: ['ignore', 'pipe', 'pipe'] })
+    let output = ''
+    child.stdout.on('data', data => { output += data })
+    child.stderr.on('data', data => { output += data })
+    const code = await new Promise((resolve, reject) => {
+        child.on('error', reject)
+        child.on('exit', resolve)
+    })
+    assert.equal(code, 1, output)
+    const xml = readFileSync(join(dirs.MOCHA_JUNIT_DIR, 'root-hook.xml'), 'utf8')
+    assert.match(xml, /tests="1" failures="1" errors="0" skipped="0"/)
+    assert.match(xml, /<failure message="root setup failed">/)
+    assert.match(xml, /<\/testsuite>\s*<\/testsuites>\s*$/)
+})
+
 test('local settings override process settings and legacy JSON, with localhost as final fallback', t => {
     const files = fixture(t)
     writeFileSync(files.legacyEnvFile, JSON.stringify({ TEST_USER_EMAIL: 'legacy@example.test', baseUrl: 'http://legacy.test' }))
