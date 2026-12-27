@@ -1,9 +1,6 @@
 version: 2.1
 
 parameters:
-  run_main:
-    type: boolean
-    default: false
   run_prod:
     type: boolean
     default: false
@@ -44,22 +41,6 @@ jobs:
       - store_artifacts:
           path: test-reports
 
-  build-main:
-    docker:
-      - image: cimg/base:current
-    resource_class: medium.gen2
-    steps:
-      - checkout
-      - setup-node:
-          with:
-            node-version: "26.15"
-      - setup-node/install-packages
-      - run:
-          name: Package the main API function
-          command: NODE_ENV=development CONTEXT=dev npx --no-install netlify functions:build --src api --functions function-build
-      - store_artifacts:
-          path: function-build
-
   build-prod:
     docker:
       - image: cimg/base:current
@@ -77,21 +58,6 @@ jobs:
           path: function-build
 
 workflows:
-  main:
-    when:
-      and:
-        - << pipeline.parameters.run_main >>
-        - equal: [main, << pipeline.git.branch >>]
-    jobs:
-      - test
-      - approve-main-build:
-          type: approval
-          requires:
-            - test: [success, failed]
-      - build-main:
-          requires:
-            - approve-main-build
-
   prod:
     when:
       and:
