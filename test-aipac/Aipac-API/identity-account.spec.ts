@@ -50,12 +50,11 @@ describe('identity account role updates', () => {
     const { service, calls } = await mockIdentity()
     assert.deepEqual(await service.updateRole(user), {
       ...user,
-      role: DEFAULT_SIGNUP_FIELDS.role,
       app_metadata: { roles: ['Reader'] },
     })
     assert.deepEqual(calls, [{
       operation: 'updateUser',
-      args: [user.id, { role: DEFAULT_SIGNUP_FIELDS.role, app_metadata: { roles: ['Reader'] } }],
+      args: [user.id, { app_metadata: { roles: ['Reader'] } }],
     }])
   })
 
@@ -64,14 +63,17 @@ describe('identity account role updates', () => {
     await service.updateRole(user, 'reader')
     assert.deepEqual(calls, [{
       operation: 'updateUser',
-      args: [user.id, { role: 'Reader', app_metadata: { roles: ['Reader'] } }],
+      args: [user.id, { app_metadata: { roles: ['Reader'] } }],
     }])
   })
 
-  it('@functional sends an explicit account role without modifying application roles', async () => {
+  it('@functional sends an explicit role as an application role', async () => {
     const { service, calls } = await mockIdentity()
     await service.updateRole(user, 'Editor')
-    assert.deepEqual(calls, [{ operation: 'updateUser', args: [user.id, { role: 'Editor' }] }])
+    assert.deepEqual(calls, [{
+      operation: 'updateUser',
+      args: [user.id, { app_metadata: { roles: ['Editor'] } }],
+    }])
   })
 
   for (const invalidUser of [undefined, null, {}, { id: '' }, { id: ' ' }, { id: 123 }]) {
@@ -96,9 +98,7 @@ describe('identity account role updates', () => {
 
   it('@regression reports Identity update failures as registration errors', async () => {
     const { service } = await mockIdentity({ roleError: new Error('Role update failed') })
-    assert.deepEqual(await service.updateRole(user), [
-      { name: 'registration', message: 'Role update failed' },
-    ])
+    await assert.rejects(service.updateRole(user), /Role update failed/)
   })
 })
 
@@ -107,19 +107,15 @@ describe('identity account deletion', () => {
     const { service, calls } = await mockIdentity({ existingAccount: true })
     assert.equal(await service.deleteAccount(user.id), undefined)
     assert.deepEqual(calls, [{ operation: 'deleteUser', args: [user.id] }])
-    assert.deepEqual(await service.getUser(user.id), {
-      writeErrors: [{ name: 'user', message: 'User not found' }],
-    })
+    await assert.rejects(service.getUser(user.id), /User not found/)
   })
 
-  it('@regression returns writeErrors when Identity rejects deletion', async () => {
+  it('@regression propagates Identity errors when deletion fails', async () => {
     const { service, calls } = await mockIdentity({
       existingAccount: true,
       deleteError: new Error('Deletion denied'),
     })
-    assert.deepEqual(await service.deleteAccount(user.id), {
-      writeErrors: [{ name: 'delete', message: 'Deletion denied' }],
-    })
+    await assert.rejects(service.deleteAccount(user.id), /Deletion denied/)
     assert.deepEqual(calls, [{ operation: 'deleteUser', args: [user.id] }])
     assert.deepEqual(await service.getUser(user.id), { ...user, email: credentials.email })
   })
@@ -130,11 +126,9 @@ describe('identity account deletion', () => {
     assert.deepEqual(calls, [{ operation: 'getUser', args: [user.id] }])
   })
 
-  it('@regression returns writeErrors when Identity lookup fails', async () => {
+  it('@regression propagates Identity errors when lookup fails', async () => {
     const { service, calls } = await mockIdentity({ getUserError: new Error('Lookup denied') })
-    assert.deepEqual(await service.getUser(user.id), {
-      writeErrors: [{ name: 'user', message: 'Lookup denied' }],
-    })
+    await assert.rejects(service.getUser(user.id), /Lookup denied/)
     assert.deepEqual(calls, [{ operation: 'getUser', args: [user.id] }])
   })
 })
@@ -146,11 +140,9 @@ describe('identity user management', () => {
     assert.deepEqual(calls, [{ operation: 'deleteUser', args: [user.id] }])
   })
 
-  it('@regression returns delete errors when deleting an account fails', async () => {
+  it('@regression propagates delete errors when deleting an account fails', async () => {
     const { service, calls } = await mockIdentity({ deleteError: new Error('Deletion denied') })
-    assert.deepEqual(await service.deleteAccount(user.id), {
-      writeErrors: [{ name: 'delete', message: 'Deletion denied' }],
-    })
+    await assert.rejects(service.deleteAccount(user.id), /Deletion denied/)
     assert.deepEqual(calls, [{ operation: 'deleteUser', args: [user.id] }])
   })
 
@@ -158,11 +150,14 @@ describe('identity user management', () => {
     const { service, calls } = await mockIdentity()
     assert.deepEqual(await service.updateUserDetails(user, { full_name: 'Example User', role: 'Editor' }), {
       ...user,
-      role: 'Editor',
+      app_metadata: { roles: ['Editor'] },
       user_metadata: { full_name: 'Example User' },
     })
     assert.deepEqual(calls, [
-      { operation: 'updateUser', args: [user.id, { role: 'Editor', user_metadata: { full_name: 'Example User' } }] },
+      { operation: 'updateUser', args: [user.id, {
+        user_metadata: { full_name: 'Example User' },
+        app_metadata: { roles: ['Editor'] },
+      }] },
     ])
   })
 
@@ -174,13 +169,17 @@ describe('identity user management', () => {
     assert.deepEqual(calls, [])
   })
 
-  it('@regression returns writeErrors when updating user details fails', async () => {
+  it('@regression propagates errors when updating user details fails', async () => {
     const { service, calls } = await mockIdentity({ roleError: new Error('Update denied') })
-    assert.deepEqual(await service.updateUserDetails(user, { full_name: 'Example User', role: 'Editor' }), {
-      writeErrors: [{ name: 'user', message: 'Update denied' }],
-    })
+    await assert.rejects(
+      service.updateUserDetails(user, { full_name: 'Example User', role: 'Editor' }),
+      /Update denied/
+    )
     assert.deepEqual(calls, [
-      { operation: 'updateUser', args: [user.id, { role: 'Editor', user_metadata: { full_name: 'Example User' } }] },
+      { operation: 'updateUser', args: [user.id, {
+        user_metadata: { full_name: 'Example User' },
+        app_metadata: { roles: ['Editor'] },
+      }] },
     ])
   })
 })

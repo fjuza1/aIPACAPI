@@ -97,21 +97,44 @@ token must match the deployment's `TEST_ACCESS_TOKEN`; the login helper
 exchanges it for a cookie before authenticating. Never commit credentials.
 The integration suite contacts the live test deployment.
 
-### Manual production build
+### Manual CircleCI builds
 
-In the CircleCI project, select **Trigger Pipeline**, select the `prod` branch,
-and set the boolean pipeline parameter `run_prod` to `true`. Git pushes leave
-this parameter false, so they do not run the production workflow.
+In the CircleCI project, select **Trigger Pipeline**, select the `main` branch,
+and set `run_main` to `true` to run the main workflow. To run the production
+workflow, select the `prod` branch and set `run_prod` to `true`. Both parameters
+default to `false`, so git pushes do not trigger either workflow.
 
-The workflow runs the test job first. After it succeeds or fails, inspect the
-job and its test results, then select **Approve** on `approve-prod-build` to
-build anyway, or cancel the workflow. A failed test job remains failed; approval
-does not change its result.
+The API can trigger the workflows with the CircleCI v2 pipeline endpoint
+(replace the project slug if the project's VCS integration uses a different
+slug):
 
-`build-prod` sets `NODE_ENV` and `CONTEXT` to `production`, packages the
-checked-out API function, and saves it as a CircleCI artifact. Function
-packaging does not load Netlify's production context variables. It does not
-deploy to production, build a frontend, or package the edge function; no full
+```sh
+curl --request POST \
+  --url https://circleci.com/api/v2/project/gh/fjuza1/aIPACAPI/pipeline \
+  --header "Circle-Token: ${CIRCLECI_TOKEN}" \
+  --header 'content-type: application/json' \
+  --data '{"branch":"main","parameters":{"run_main":true}}'
+
+curl --request POST \
+  --url https://circleci.com/api/v2/project/gh/fjuza1/aIPACAPI/pipeline \
+  --header "Circle-Token: ${CIRCLECI_TOKEN}" \
+  --header 'content-type: application/json' \
+  --data '{"branch":"prod","parameters":{"run_prod":true}}'
+```
+
+Both workflows run the same tests first, using `TEST_ENV=ci`, the configured
+test deployment `BASE_URL`, and the CircleCI project's `TEST_EMAIL` and
+`TEST_PASSWORD` secrets. After the tests finish, inspect the job and its test
+results, then select **Approve** on `approve-main-build` or
+`approve-prod-build` to continue, or cancel the workflow. Approval is available
+whether tests pass or fail; a failed test job remains failed and its outcome is
+visible after approval.
+
+`build-main` packages the API function from `main` with the `dev` context.
+`build-prod` sets `NODE_ENV` and `CONTEXT` to `production` and packages the API
+function from `prod`. Both save the result as a CircleCI artifact. Function
+packaging does not load Netlify context variables. Neither workflow deploys to
+production, builds a frontend, or packages the edge function; no full
 application build command is configured in this repository.
 
 This month's implementation scope is **skills and projects only**. Journey and certification schemas remain the future target, but their backend and UI work is deferred.
