@@ -21,16 +21,44 @@ Do not build a custom users service, API gateway, new containers, message queues
 
 ### Authentication tests
 
-`npm run test:unit` keeps service tests offline with mock identities.
-`npm run test:api:integration` verifies login and session validation. In local
-mode it starts the backend when the target is localhost; `npm run ci` similarly
-starts the local server for Cypress. Remote targets do not start a local server.
+`npm run test:unit` runs the offline Mocha service tests. The tagged commands
+such as `npm run test:unit:smoke` select Mocha tests by tag.
+`npm test` and `npm run test:api:integration` run the Mocha API integration
+tests. The `ci:smoke`, `ci:happy`, `ci:functional`, `ci:regression`, and
+`ci:security` scripts run the corresponding tagged offline unit tests; they do
+not run integration tests. The integration commands start the backend only when
+`BASE_URL` is `http://localhost:4000` (with or without a trailing slash),
+regardless of test mode. Other targets do not start a local server. These API
+tests are not browser E2E tests.
+Each API integration test logs in before it runs using the configured test
+account.
+
+`npm run test:api:registration` uses `TEST_EMAIL` and `TEST_PASSWORD` to
+register a dedicated disposable test account. If login succeeds, it deletes
+that account using the login's HttpOnly session cookie before registering it
+again. A rejected login is inconclusive, so
+the test attempts registration without deleting; an existing account with an
+incorrect password causes registration to fail. This destructive command is
+not part of the default or CircleCI suites. **Account deletion is irreversible**,
+and local development can use a shared Identity service; confirm the target
+service and account before running it. If registration requires email
+confirmation, repeat runs can fail until the account is confirmed and can log in.
+
+For a dedicated disposable account only, `npm run test:api:account-lifecycle`
+logs in, checks its email, deletes it by ID, registers it again, and attempts to
+log in. It is not part of the default or CircleCI suites. Configure
+`TEST_FIXTURE_EMAIL`, `TEST_FIXTURE_PASSWORD`, `TEST_FIXTURE_USER_ID`, and
+`TEST_ALLOW_FIXTURE_DELETION=true` in the same local or CI environment used by
+the other tests. The fixture email must differ from `TEST_EMAIL`. Deletion is
+irreversible: local Netlify Dev may use a shared Identity service, so confirm
+the target service and account first. Registration can require email
+confirmation; in that case the final login fails until confirmed. The new
+account has a new ID, which must be configured before another run.
 
 `npm run serve` uses the installed Netlify CLI directly, in offline mode with
 mock geolocation, to avoid CLI network lookups during local startup. Netlify starts
 Vite directly on port 5173 instead of invoking `npm run start`, avoiding nested
-npm and shell processes. Vite hot reloading remains enabled. `npm run ci` and
-`npm run e2e` use the same command. Netlify's esbuild and Deno workers are still
+npm and shell processes. Vite hot reloading remains enabled. Netlify's esbuild and Deno workers are still
 required for functions and edge functions.
 Provide required backend environment variables locally: offline mode does not
 fetch them from Netlify, and backend calls to external services still require

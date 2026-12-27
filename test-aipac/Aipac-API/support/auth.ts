@@ -6,6 +6,7 @@ import { requiresTestAccess } from '../../support/target.js'
 interface LoginOptions {
   environment?: Record<string, unknown>
   fetch?: typeof fetch
+  allowRejectedCredentials?: boolean
 }
 
 export async function login(options: LoginOptions = {}) {
@@ -19,17 +20,21 @@ export async function login(options: LoginOptions = {}) {
 
   const send = options.fetch ?? fetch
   const cookies = new Map<string, string>()
-  async function request(path: string, init: RequestInit = {}): Promise<Response> {
+  async function request(path: string, init: RequestInit = {}, options: { authenticated?: boolean; allowRejectedCredentials?: boolean } = {}): Promise<Response> {
     const url = new URL(path, baseUrl)
     if (url.origin !== baseUrl.origin) throw new Error('Authenticated API requests must use the configured test origin.')
     const headers = new Headers(init.headers)
-    if (cookies.size) headers.set('Cookie', Array.from(cookies.values()).join('; '))
+    const requestCookies = Array.from(cookies.entries())
+      .filter(([name]) => options.authenticated !== false || name !== 'nf_jwt')
+      .map(([, value]) => value)
+    if (requestCookies.length) headers.set('Cookie', requestCookies.join('; '))
     const response = await send(url, {
       ...init,
       headers,
       redirect: 'error',
       signal: init.signal ?? AbortSignal.timeout(10_000),
     })
+    if (options.allowRejectedCredentials && (response.status === 400 || response.status === 401)) return response
     assert.equal(response.ok, true, `API request ${url.pathname} failed with HTTP ${response.status}`)
     for (const cookie of response.headers.getSetCookie()) {
       const pair = cookie.split(';')[0]
@@ -57,13 +62,33 @@ export async function login(options: LoginOptions = {}) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password }),
-  })
+  }, { allowRejectedCredentials: options.allowRejectedCredentials })
+  function userId(): string {
+    const token = cookies.get('nf_jwt')?.slice('nf_jwt='.length)
+    const payload = token?.split('.')
+    if (!payload || payload.length !== 3 || !payload[1]) throw new Error('Login did not issue a valid session token.')
+    let claims: unknown
+    try {
+      claims = JSON.parse(Buffer.from(payload[1], 'base64url').toString('utf8'))
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error
+      throw new Error('Login did not issue a valid session token.')
+    }
+    if (typeof claims !== 'object' || claims === null || !('sub' in claims) ||
+        typeof claims.sub !== 'string' || !claims.sub.trim()) {
+      throw new Error('Login session token has no user ID.')
+    }
+    return claims.sub
+  }
+  if (!response.ok) return { request, authenticated: false, userId }
   const body = await response.json()
   assert.ok(typeof body === 'object' && body !== null && 'session' in body, 'Login response must include a session')
-  assert.deepEqual(body.session, { authenticated: true })
+  assert.ok(typeof body.session === 'object' && body.session !== null &&
+    'authenticated' in body.session && body.session.authenticated === true &&
+    Object.keys(body.session).length === 1, 'Login response must confirm authentication.')
   assert.ok(cookies.get('nf_jwt')?.slice('nf_jwt='.length), 'Login did not issue an nf_jwt session cookie')
   assert.ok(response.headers.getSetCookie().some(cookie => /^nf_jwt=/.test(cookie) && /;\s*HttpOnly(?:;|$)/i.test(cookie)),
     'Login session cookie must be HttpOnly')
 
-  return { request }
+  return { request, authenticated: true, userId }
 }

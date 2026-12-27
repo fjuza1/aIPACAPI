@@ -27,7 +27,7 @@ outputs:
   junit: test-results/environment.xml
 ---
 name: API integration tests
-discover: git ls-files -- 'test-aipac/Aipac-API/integration/*.spec.ts'
+discover: git ls-files -- 'test-aipac/Aipac-API/integration/*.spec.ts' | while IFS= read -r file; do if [ -f "$file" ]; then printf '%s\n' "$file"; fi; done
 run: |
   files="<< test.atoms >>"
   node scripts/run-target-tests.mjs integration --reporter xunit --reporter-options output="<< outputs.junit >>",showRelativePaths $files
