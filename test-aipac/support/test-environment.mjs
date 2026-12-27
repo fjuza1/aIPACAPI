@@ -3,7 +3,7 @@ import { parseEnv } from 'node:util'
 
 const localEnvFile = new URL('../.env', import.meta.url)
 const legacyEnvFile = new URL('../cypress.env.json', import.meta.url)
-const keys = ['BASE_URL', 'TEST_EMAIL', 'TEST_PASSWORD', 'TEST_ACCESS_TOKEN',
+const keys = ['BASE_URL', 'TEST_EMAIL', 'TEST_PASSWORD',
     'TEST_FIXTURE_EMAIL', 'TEST_FIXTURE_PASSWORD', 'TEST_FIXTURE_USER_ID', 'TEST_ALLOW_FIXTURE_DELETION']
 
 export function testMode(env = process.env) {
@@ -19,7 +19,6 @@ function aliases(env) {
         BASE_URL: env.BASE_URL ?? env.CYPRESS_BASE_URL ?? env.baseUrl ?? env.CYPRESS_baseUrl,
         TEST_EMAIL: env.TEST_EMAIL ?? env.CYPRESS_TEST_EMAIL ?? env.TEST_USER_EMAIL ?? env.CYPRESS_TEST_USER_EMAIL,
         TEST_PASSWORD: env.TEST_PASSWORD ?? env.CYPRESS_TEST_PASSWORD ?? env.TEST_USER_PASSWORD ?? env.CYPRESS_TEST_USER_PASSWORD,
-        TEST_ACCESS_TOKEN: env.TEST_ACCESS_TOKEN,
         TEST_FIXTURE_EMAIL: env.TEST_FIXTURE_EMAIL,
         TEST_FIXTURE_PASSWORD: env.TEST_FIXTURE_PASSWORD,
         TEST_FIXTURE_USER_ID: env.TEST_FIXTURE_USER_ID,
@@ -31,7 +30,7 @@ function defined(env) {
     return Object.fromEntries(keys.filter(key => env[key] !== undefined && env[key] !== '').map(key => [key, env[key]]))
 }
 
-/** @returns {{ BASE_URL: string, TEST_EMAIL?: string, TEST_PASSWORD?: string, TEST_ACCESS_TOKEN?: string, TEST_FIXTURE_EMAIL?: string, TEST_FIXTURE_PASSWORD?: string, TEST_FIXTURE_USER_ID?: string, TEST_ALLOW_FIXTURE_DELETION?: string }} */
+/** @returns {{ BASE_URL: string, TEST_EMAIL?: string, TEST_PASSWORD?: string, TEST_FIXTURE_EMAIL?: string, TEST_FIXTURE_PASSWORD?: string, TEST_FIXTURE_USER_ID?: string, TEST_ALLOW_FIXTURE_DELETION?: string }} */
 export function loadTestEnvironment(env = process.env, files = { localEnvFile, legacyEnvFile }) {
     const mode = testMode(env)
     let local = {}

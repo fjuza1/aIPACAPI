@@ -76,8 +76,6 @@ values in local mode. If `BASE_URL` is unset, it defaults to
 `http://localhost:4000`. Legacy `test-aipac/cypress.env.json`,
 `TEST_USER_EMAIL`/`TEST_USER_PASSWORD`, `baseUrl`, and their `CYPRESS_`
 aliases remain supported; `.env` takes precedence over the JSON file. Use
-`TEST_ACCESS_TOKEN` for deployment access.
-
 Set `TEST_ENV=ci` to use process environment variables without reading local
 test environment files, even when running locally. `CI=true` or `CIRCLECI=true`
 also selects this mode. For example, in PowerShell:
@@ -87,15 +85,12 @@ $env:TEST_ENV = 'ci'
 $env:BASE_URL = 'https://test--aipachub.netlify.app/'
 $env:TEST_EMAIL = '<test account email>'
 $env:TEST_PASSWORD = '<test account password>'
-$env:TEST_ACCESS_TOKEN = '<deployment access token>'
 npm run test:api:integration
 ```
 
-In CircleCI, set `TEST_EMAIL`, `TEST_PASSWORD`, and `TEST_ACCESS_TOKEN` as
+In CircleCI, set `TEST_EMAIL` and `TEST_PASSWORD` as
 secret project environment variables (or attach a context containing them to
-the workflow job). The job sets `BASE_URL` to the test deployment. The access
-token must match the deployment's `TEST_ACCESS_TOKEN`; the login helper
-exchanges it for a cookie before authenticating. Never commit credentials.
+the workflow job). The job sets `BASE_URL` to the test deployment. Never commit credentials.
 The integration suite contacts the live test deployment.
 
 ### Manual CircleCI build

@@ -1,7 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { testBaseUrl } from '../../support/environment.js'
 import { loadTestEnvironment } from '../../support/test-environment.mjs'
-import { requiresTestAccess } from '../../support/target.js'
 
 interface LoginOptions {
   environment?: Record<string, unknown>
@@ -43,19 +42,6 @@ export async function login(options: LoginOptions = {}) {
       cookies.set(pair.slice(0, separator), pair)
     }
     return response
-  }
-
-  if (requiresTestAccess(baseUrl)) {
-    const token = env.TEST_ACCESS_TOKEN
-    if (typeof token !== 'string' || !token) {
-      throw new Error('Set TEST_ACCESS_TOKEN to access the protected Test or Stage site')
-    }
-    const response = await request('/_ci/access', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
-    })
-    assert.equal(response.status, 200)
-    assert.ok(cookies.has('__Host-test_access'), 'Access gate did not issue a session cookie')
   }
 
   const response = await request('/.netlify/functions/app?type=user&action=login', {

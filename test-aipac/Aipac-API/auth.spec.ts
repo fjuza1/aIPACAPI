@@ -40,21 +40,16 @@ describe('API backend login helper', () => {
       TEST_FIXTURE_PASSWORD: 'fixture-password',
       TEST_FIXTURE_USER_ID: 'fixture-id',
       TEST_ALLOW_FIXTURE_DELETION: 'true',
-      TEST_ACCESS_TOKEN: 'test-access-token',
     }
 
     it('deletes only the authenticated fixture before registering and logging in again', async () => {
       const actions: string[] = []
       const send: typeof fetch = async (input, init) => {
         const url = new URL(String(input))
-        const action = url.pathname === '/_ci/access' ? 'access' : url.searchParams.get('action')
+        const action = url.searchParams.get('action')
         assert.ok(action)
         actions.push(action)
         const cookie = new Headers(init?.headers).get('Cookie') ?? ''
-        if (action === 'access') {
-          return new Response('OK', { headers: { 'Set-Cookie': '__Host-test_access=gate; Path=/; Secure; HttpOnly' } })
-        }
-        assert.match(cookie, /__Host-test_access=gate/)
         if (action === 'login') {
           assert.deepEqual(JSON.parse(String(init?.body)), { email: environment.TEST_FIXTURE_EMAIL, password: environment.TEST_FIXTURE_PASSWORD })
           return loginResponse()
@@ -76,7 +71,7 @@ describe('API backend login helper', () => {
         return Response.json({ user: { id: 'new-id', email: environment.TEST_FIXTURE_EMAIL } }, { status: 201 })
       }
       await recreateFixtureAccount({ environment, fetch: send })
-      assert.deepEqual(actions, ['access', 'login', 'user_details', 'deleteAccount', 'register', 'access', 'login'])
+      assert.deepEqual(actions, ['login', 'user_details', 'deleteAccount', 'register', 'login'])
     })
 
     it('fails closed without explicit opt-in, dedicated credentials, or matching account details', async () => {
@@ -87,65 +82,28 @@ describe('API backend login helper', () => {
       let calls = 0
       const wrongAccount: typeof fetch = async () => {
         calls++
-        if (calls === 1) return new Response('OK', { headers: { 'Set-Cookie': '__Host-test_access=gate; Path=/; Secure; HttpOnly' } })
-        if (calls === 2) return loginResponse()
+        if (calls === 1) return loginResponse()
         return Response.json({ user: { email: 'another@example.test' } })
       }
       await assert.rejects(recreateFixtureAccount({ environment, fetch: wrongAccount }), /does not match/)
-      assert.equal(calls, 3)
+      assert.equal(calls, 2)
     })
 
     it('does not register when deletion fails', async () => {
       let calls = 0
       const send: typeof fetch = async () => {
         calls++
-        if (calls === 1) return new Response('OK', { headers: { 'Set-Cookie': '__Host-test_access=gate; Path=/; Secure; HttpOnly' } })
-        if (calls === 2) return loginResponse()
-        if (calls === 3) return Response.json({ user: { email: environment.TEST_FIXTURE_EMAIL } })
+        if (calls === 1) return loginResponse()
+        if (calls === 2) return Response.json({ user: { email: environment.TEST_FIXTURE_EMAIL } })
         return new Response('denied', { status: 403 })
       }
       await assert.rejects(recreateFixtureAccount({ environment, fetch: send }), /HTTP 403/)
-      assert.equal(calls, 4)
-    })
-  })
-
-  for (const hostname of ['test--autoportfolioadmincenter.netlify.app', 'stage--aipac.netlify.app']) {
-    it(`@happy exchanges deployment access before login on ${hostname}`, async () => {
-      let calls = 0
-      const send: typeof fetch = async (input, init) => {
-        const url = new URL(String(input))
-        const headers = new Headers(init?.headers)
-        assert.equal(url.hostname, hostname)
-        if (calls++ === 0) {
-          assert.equal(url.pathname, '/_ci/access')
-          assert.equal(init?.method, 'POST')
-          assert.equal(headers.get('Authorization'), 'Bearer test-access-token')
-          return new Response('OK', { headers: { 'Set-Cookie': '__Host-test_access=gate-session; Path=/; Secure; HttpOnly' } })
-        }
-        assert.equal(headers.get('Authorization'), null)
-        if (calls === 2) {
-          assert.equal(headers.get('Cookie'), '__Host-test_access=gate-session')
-          return loginResponse()
-        }
-        assert.equal(headers.get('Cookie'), '__Host-test_access=gate-session; nf_jwt=test-session')
-        return Response.json({ session: { valid: true } })
-      }
-      const session = await login({
-        environment: { ...credentials, BASE_URL: `https://${hostname}`, TEST_ACCESS_TOKEN: 'test-access-token' },
-        fetch: send,
-      })
-      await session.request('/.netlify/functions/app?type=user&action=sessionValidity')
       assert.equal(calls, 3)
     })
-  }
-
-  it('@security rejects missing credentials and missing deployment access tokens before sending a request', async () => {
+  })
+  it('@security rejects missing credentials before sending a request', async () => {
     const send: typeof fetch = async () => { throw new Error('Unexpected request') }
     await assert.rejects(login({ environment: {}, fetch: send }), /TEST_USER_EMAIL and TEST_USER_PASSWORD/)
-    await assert.rejects(login({
-      environment: { ...credentials, BASE_URL: 'https://test--autoportfolioadmincenter.netlify.app' },
-      fetch: send,
-    }), /Set TEST_ACCESS_TOKEN/)
   })
 
   it('@security rejects failed login responses without exposing response bodies', async () => {
@@ -160,7 +118,7 @@ describe('API backend login helper', () => {
     }
   })
 
-  it('@regression uses the baseUrl alias and skips the access gate for public HTTPS targets', async () => {
+  it('@regression uses the baseUrl alias for public HTTPS targets', async () => {
     const send: typeof fetch = async (input) => {
       const url = new URL(String(input))
       assert.equal(url.origin, 'https://autoportfolioadmincenter.netlify.app')
@@ -260,13 +218,5 @@ describe('API backend login helper', () => {
       fetch: async () => { calls++; return new Response('sensitive response', { status: 403 }) },
     }), /HTTP 403/)
     assert.equal(calls, 1)
-  })
-
-  it('@security rejects a deployment access response without its cookie', async () => {
-    const send: typeof fetch = async () => new Response('OK')
-    await assert.rejects(login({
-      environment: { ...credentials, BASE_URL: 'https://stage--aipac.netlify.app', TEST_ACCESS_TOKEN: 'test-access-token' },
-      fetch: send,
-    }), /Access gate did not issue a session cookie/)
   })
 })

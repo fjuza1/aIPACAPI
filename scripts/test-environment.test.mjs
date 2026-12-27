@@ -106,11 +106,10 @@ for (const hookType of ['beforeEach', 'beforeAll']) test(`Mocha writes complete 
 test('local settings override process settings and legacy JSON, with localhost as final fallback', t => {
     const files = fixture(t)
     writeFileSync(files.legacyEnvFile, JSON.stringify({ TEST_USER_EMAIL: 'legacy@example.test', baseUrl: 'http://legacy.test' }))
-    writeFileSync(files.localEnvFile, 'TEST_EMAIL=local@example.test\nTEST_PASSWORD="local-password"\nBASE_URL=http://localhost:4321\nTEST_ACCESS_TOKEN=local-token\n')
-    const env = loadTestEnvironment({ TEST_EMAIL: 'process@example.test', BASE_URL: 'https://remote.test', TEST_ACCESS_TOKEN: 'process-token' }, files)
+    writeFileSync(files.localEnvFile, 'TEST_EMAIL=local@example.test\nTEST_PASSWORD="local-password"\nBASE_URL=http://localhost:4321\n')
+    const env = loadTestEnvironment({ TEST_EMAIL: 'process@example.test', BASE_URL: 'https://remote.test' }, files)
     assert.equal(env.TEST_EMAIL, 'local@example.test')
     assert.equal(env.TEST_PASSWORD, 'local-password')
-    assert.equal(env.TEST_ACCESS_TOKEN, 'local-token')
     assert.equal(env.BASE_URL, 'http://localhost:4321')
     assert.equal(loadTestEnvironment({}, fixture(t)).BASE_URL, 'http://localhost:4000')
 })
@@ -126,12 +125,10 @@ test('CI and explicit remote modes ignore local files, honor canonical variables
             CYPRESS_BASE_URL: 'https://legacy.example.test',
             TEST_EMAIL: 'ci@example.test',
             TEST_PASSWORD: 'ci-password',
-            TEST_ACCESS_TOKEN: 'ci-token',
         }, files)
         assert.equal(env.BASE_URL, 'https://remote.example.test')
         assert.equal(env.TEST_EMAIL, 'ci@example.test')
         assert.equal(env.TEST_PASSWORD, 'ci-password')
-        assert.equal(env.TEST_ACCESS_TOKEN, 'ci-token')
     }
     const legacy = loadTestEnvironment({ TEST_ENV: 'ci', TEST_USER_EMAIL: 'old@example.test', CYPRESS_TEST_USER_PASSWORD: 'old-password' }, files)
     assert.equal(legacy.TEST_EMAIL, 'old@example.test')
@@ -252,7 +249,6 @@ test('integration hook uses local .env credentials before each test', async t =>
         'Aipac-API/support/auth.ts',
         'Aipac-API/support/integration-hooks.ts',
         'support/environment.ts',
-        'support/target.ts',
         'support/test-environment.mjs',
     ]) {
         const destination = join(dir, file)
