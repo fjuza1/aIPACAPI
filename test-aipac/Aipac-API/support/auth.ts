@@ -1,15 +1,7 @@
 import { strict as assert } from 'node:assert'
-import { readTestEnvironment, testBaseUrl } from '../../support/environment.js'
+import { testBaseUrl } from '../../support/environment.js'
+import { loadTestEnvironment } from '../../support/test-environment.mjs'
 import { requiresTestAccess } from '../../support/target.js'
-
-function environment(): Record<string, unknown> {
-  const local = readTestEnvironment(new URL('../../cypress.env.json', import.meta.url))
-  for (const key of ['BASE_URL', 'baseUrl', 'TEST_USER_EMAIL', 'TEST_USER_PASSWORD', 'TEST_ACCESS_TOKEN']) {
-    const value = process.env[`CYPRESS_${key}`] ?? process.env[key]
-    if (value !== undefined) local[key] = value
-  }
-  return local
-}
 
 interface LoginOptions {
   environment?: Record<string, unknown>
@@ -17,12 +9,12 @@ interface LoginOptions {
 }
 
 export async function login(options: LoginOptions = {}) {
-  const env = options.environment ?? environment()
+  const env: Record<string, unknown> = options.environment ?? loadTestEnvironment()
   const baseUrl = new URL(testBaseUrl(env, 'http://localhost:4000'))
-  const email = env.TEST_USER_EMAIL
-  const password = env.TEST_USER_PASSWORD
+  const email = env.TEST_EMAIL ?? env.TEST_USER_EMAIL
+  const password = env.TEST_PASSWORD ?? env.TEST_USER_PASSWORD
   if (typeof email !== 'string' || !email || typeof password !== 'string' || !password) {
-    throw new Error('Set TEST_USER_EMAIL and TEST_USER_PASSWORD to a real Netlify Identity test account before running authenticated specs.')
+    throw new Error('Set TEST_EMAIL and TEST_PASSWORD (or TEST_USER_EMAIL and TEST_USER_PASSWORD) to a real Netlify Identity test account before running authenticated specs.')
   }
 
   const send = options.fetch ?? fetch

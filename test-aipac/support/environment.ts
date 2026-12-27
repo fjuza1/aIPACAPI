@@ -14,9 +14,11 @@ export function testBaseUrl(environment: Record<string, unknown>, fallback: stri
   if (typeof baseUrl !== 'string' || !baseUrl) {
     throw new Error('BASE_URL/baseUrl in the test environment must be a non-empty URL string.')
   }
-  const { protocol } = new URL(baseUrl)
+  if (!URL.canParse(baseUrl)) throw new Error('BASE_URL/baseUrl in the test environment must be a valid URL.')
+  const { protocol, username, password } = new URL(baseUrl)
   if (protocol !== 'http:' && protocol !== 'https:') {
     throw new Error('BASE_URL/baseUrl in the test environment must use HTTP or HTTPS.')
   }
+  if (username || password) throw new Error('BASE_URL/baseUrl must not contain credentials.')
   return baseUrl
 }

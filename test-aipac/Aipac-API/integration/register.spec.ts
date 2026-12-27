@@ -1,16 +1,13 @@
 import { strict as assert } from 'node:assert'
-import { readTestEnvironment, testBaseUrl } from '../../support/environment.js'
+import { testBaseUrl } from '../../support/environment.js'
+import { loadTestEnvironment } from '../../support/test-environment.mjs'
 import { requiresTestAccess } from '../../support/target.js'
 
 interface RegistrationResponse {
   writeErrors: Array<{ name: string; message: string }>
 }
 
-const environment = readTestEnvironment(new URL('../../cypress.env.json', import.meta.url))
-for (const key of ['BASE_URL', 'baseUrl', 'TEST_ACCESS_TOKEN']) {
-  const value = process.env[`CYPRESS_${key}`] ?? process.env[key]
-  if (value !== undefined) environment[key] = value
-}
+const environment = loadTestEnvironment()
 const baseUrl = testBaseUrl(environment, 'http://localhost:4000')
 const registrationUrl = new URL(
   '/.netlify/functions/app?type=user&action=register',

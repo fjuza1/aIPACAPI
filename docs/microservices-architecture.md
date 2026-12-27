@@ -21,10 +21,10 @@ Do not build a custom users service, API gateway, new containers, message queues
 
 ### Authentication tests
 
-`npm run test:unit` keeps service tests offline with mock identities. Run
-`npm run test:api:integration` against a running backend to verify real login and
-cookie-authenticated session validation. Start the local backend separately with
-`npm run serve`, or set `BASE_URL` to the remote test deployment.
+`npm run test:unit` keeps service tests offline with mock identities.
+`npm run test:api:integration` verifies login and session validation. In local
+mode it starts the backend when the target is localhost; `npm run ci` similarly
+starts the local server for Cypress. Remote targets do not start a local server.
 
 `npm run serve` uses the installed Netlify CLI directly, in offline mode with
 mock geolocation, to avoid CLI network lookups during local startup. Netlify starts
@@ -37,13 +37,32 @@ fetch them from Netlify, and backend calls to external services still require
 network access. Use `npx netlify dev` when connected Netlify CLI features are
 needed; `npm run live` also remains connected.
 
-API integration tests share Cypress's `test-aipac/cypress.env.json` settings:
-`TEST_USER_EMAIL`, `TEST_USER_PASSWORD`, `BASE_URL` (or `baseUrl`), and
-`TEST_ACCESS_TOKEN` for protected Test/Stage deployments. Process environment
-values override the local file; `CYPRESS_`-prefixed values take precedence over
-unprefixed values of the same name. Never commit credentials. The API login helper
-exchanges the deployment access token when needed, posts credentials to the same
-backend login endpoint as Cypress, and reuses its HttpOnly `nf_jwt` cookie.
+Test mode defaults to local. Put `TEST_EMAIL`, `TEST_PASSWORD`, and optionally
+`BASE_URL` in the gitignored `test-aipac/.env`. Those values override process
+values in local mode. If `BASE_URL` is unset, it defaults to
+`http://localhost:4000`. Legacy `test-aipac/cypress.env.json`,
+`TEST_USER_EMAIL`/`TEST_USER_PASSWORD`, `baseUrl`, and `CYPRESS_` variables
+remain supported; `.env` takes precedence over the JSON file.
+
+Set `TEST_ENV=ci` to use process environment variables without reading local
+test environment files, even when running locally. `CI=true` or `CIRCLECI=true`
+also selects this mode. For example, in PowerShell:
+
+```powershell
+$env:TEST_ENV = 'ci'
+$env:BASE_URL = 'https://test--aipachub.netlify.app/'
+$env:TEST_EMAIL = '<test account email>'
+$env:TEST_PASSWORD = '<test account password>'
+$env:TEST_ACCESS_TOKEN = '<deployment access token>'
+npm run test:api:integration
+```
+
+In CircleCI, set `TEST_EMAIL`, `TEST_PASSWORD`, and `TEST_ACCESS_TOKEN` as
+secret project environment variables (or attach a context containing them to
+the workflow job). The job sets `BASE_URL` to the test deployment. The access
+token must match the deployment's `TEST_ACCESS_TOKEN`; the login helper
+exchanges it for a cookie before authenticating. Never commit credentials.
+The integration suite contacts the live test deployment.
 
 This month's implementation scope is **skills and projects only**. Journey and certification schemas remain the future target, but their backend and UI work is deferred.
 

@@ -16,3 +16,20 @@ run: |
     node -e 'const fs = require("node:fs"); const report = process.argv[1]; const xml = fs.readFileSync(report, "utf8").replace("<testsuites>", "<testsuites><testsuite name=\"serve tests\">").replace("</testsuites>", "</testsuite></testsuites>"); fs.writeFileSync(report, xml)' "$report"
 outputs:
   junit: test-results/serve.xml
+---
+name: environment tests
+discover: git ls-files --cached --others --exclude-standard -- scripts/test-environment.test.mjs
+run: |
+  report="<< outputs.junit >>"
+  node --test --test-reporter=junit --test-reporter-destination="$report" "<< test.atoms >>" &&
+    node -e 'const fs = require("node:fs"); const report = process.argv[1]; const xml = fs.readFileSync(report, "utf8").replace("<testsuites>", "<testsuites><testsuite name=\"environment tests\">").replace("</testsuites>", "</testsuite></testsuites>"); fs.writeFileSync(report, xml)' "$report"
+outputs:
+  junit: test-results/environment.xml
+---
+name: API integration tests
+discover: git ls-files -- 'test-aipac/Aipac-API/integration/*.spec.ts'
+run: |
+  files="<< test.atoms >>"
+  node scripts/run-target-tests.mjs integration --reporter xunit --reporter-options output="<< outputs.junit >>",showRelativePaths $files
+outputs:
+  junit: test-results/integration.xml

@@ -12,19 +12,15 @@
         "test:unit": "mocha",
         "test:csp": "node --test scripts/netlify-identity-csp.test.mjs",
         "test:serve": "node --test scripts/serve.test.mjs",
+        "test:environment": "node --test scripts/test-environment.test.mjs",
         "test:unit:smoke": "mocha --grep @smoke",
-        "test:api:integration": "concurrently -k -s first -n server,tests -c blue,green \"npm run serve\" \"node scripts/with-server-ready.mjs http://localhost:4000/.netlify/functions/app node ./node_modules/mocha/bin/mocha.js --no-config --node-option import=tsx --timeout 30000 \\\"test-aipac/Aipac-API/integration/**/*.spec.ts\\\"\"",
+        "test:api:integration": "node scripts/run-target-tests.mjs integration",
         "test:unit:happy": "mocha --grep @happy",
         "test:unit:functional": "mocha --grep @functional",
         "test:unit:regression": "mocha --grep @regression",
         "test:unit:security": "mocha --grep @security",
-        "ci": "concurrently -k -s first -n server,tests -c blue,green \"npm run serve\" \"node scripts/with-server-ready.mjs http://localhost:4000 node ./node_modules/cypress/dist/bin/cypress run --project test-aipac/e2e\"",
-        "e2e": "concurrently -k -s first -n server,tests -c blue,green \"npm run serve\" \"node scripts/with-server-ready.mjs http://localhost:4000 node ./node_modules/cypress/dist/bin/cypress open --project test-aipac/e2e\"",
-        "test": "npm run test:csp && npm run test:serve && npm run test:typecheck && npm run test:unit && npm run ci",
-        "e2e:ci:test": "concurrently -k -s first -n server,tests -c blue,green \"npm run serve\" \"node scripts/with-server-ready.mjs http://localhost:4000 node ./node_modules/cypress/dist/bin/cypress run --project test-aipac/e2e\"",
-        "e2e:security": "concurrently -k -s first -n server,tests -c blue,green \"npm run serve\" \"node scripts/with-server-ready.mjs http://localhost:4000 node ./node_modules/cypress/dist/bin/cypress open --project test-aipac/e2e --env grepTag=@security\"",
-        "e2e:smoke": "concurrently -k -s first -n server,tests -c blue,green \"npm run serve\" \"node scripts/with-server-ready.mjs http://localhost:4000 node ./node_modules/cypress/dist/bin/cypress open --project test-aipac/e2e --env grepTag=@smoke\"",
-        "e2e:regression": "concurrently -k -s first -n server,tests -c blue,green \"npm run serve\" \"node scripts/with-server-ready.mjs http://localhost:4000 node ./node_modules/cypress/dist/bin/cypress open --project test-aipac/e2e --env grepTag=@regression\""
+        "ci": "node scripts/run-target-tests.mjs cypress",
+        "test": "npm run test:csp && npm run test:serve && npm run test:environment && npm run test:typecheck && npm run test:unit && npm run ci"
     },
     "dependencies": {
         "@netlify/identity": "^2.0.0",
