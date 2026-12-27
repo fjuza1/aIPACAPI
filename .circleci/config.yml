@@ -1,5 +1,10 @@
 version: 2.1
 
+parameters:
+  run_prod:
+    type: boolean
+    default: false
+
 functions:
   setup-node: github.com/circleci-functions/setup-node@v0.7.0
 
@@ -20,16 +25,48 @@ jobs:
       - run:
           command: |
             node -e "require('node:fs').mkdirSync('test-results')"
-      - run: circleci testsuite run "CSP tests"
-      - run: circleci testsuite run "serve tests"
-      - run: circleci testsuite run "environment tests"
-      - run: circleci testsuite run "API integration tests"
+      - run:
+          name: Run test suites
+          command: |
+            status=0
+            circleci testsuite run "CSP tests" || status=1
+            circleci testsuite run "serve tests" || status=1
+            circleci testsuite run "environment tests" || status=1
+            circleci testsuite run "API integration tests" || status=1
+            exit "$status"
       - store_test_results:
           path: test-results
       - store_artifacts:
           path: test-reports
 
+  build-prod:
+    docker:
+      - image: cimg/base:current
+    resource_class: medium.gen2
+    steps:
+      - checkout
+      - setup-node:
+          with:
+            node-version: "26.15"
+      - setup-node/install-packages
+      - run:
+          name: Package the production API function
+          command: NODE_ENV=production CONTEXT=production npx --no-install netlify functions:build --src api --functions function-build
+      - store_artifacts:
+          path: function-build
+
 workflows:
-  main:
+  prod:
+    when:
+      and:
+        - << pipeline.parameters.run_prod >>
+        - equal: [prod, << pipeline.git.branch >>]
     jobs:
       - test
+      - approve-prod-build:
+          type: approval
+          requires:
+            - test: [success, failed]
+      - build-prod:
+          requires:
+            - approve-prod-build

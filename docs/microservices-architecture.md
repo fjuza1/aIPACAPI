@@ -97,6 +97,23 @@ token must match the deployment's `TEST_ACCESS_TOKEN`; the login helper
 exchanges it for a cookie before authenticating. Never commit credentials.
 The integration suite contacts the live test deployment.
 
+### Manual production build
+
+In the CircleCI project, select **Trigger Pipeline**, select the `prod` branch,
+and set the boolean pipeline parameter `run_prod` to `true`. Git pushes leave
+this parameter false, so they do not run the production workflow.
+
+The workflow runs the test job first. After it succeeds or fails, inspect the
+job and its test results, then select **Approve** on `approve-prod-build` to
+build anyway, or cancel the workflow. A failed test job remains failed; approval
+does not change its result.
+
+`build-prod` sets `NODE_ENV` and `CONTEXT` to `production`, packages the
+checked-out API function, and saves it as a CircleCI artifact. Function
+packaging does not load Netlify's production context variables. It does not
+deploy to production, build a frontend, or package the edge function; no full
+application build command is configured in this repository.
+
 This month's implementation scope is **skills and projects only**. Journey and certification schemas remain the future target, but their backend and UI work is deferred.
 
 ## Existing Collections
