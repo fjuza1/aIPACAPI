@@ -2,23 +2,10 @@
 
 ## Releases
 
-After tests pass on `main`, CircleCI finds the pull request merged at that
-commit. Its description selects `bump:major`, `bump:minor`, or `bump:patch`;
-missing tags default to patch. Direct commits without a matching merged pull
-request are skipped. The job updates the npm version and pushes a release
-commit and tag. GitHub Actions creates a GitHub Release from the pushed version
-tag using generated release notes.
-
-Configure these in CircleCI for the release job:
-
-- Give the checkout Git credentials permission to push to `main` and create
-  tags. Branch protection must allow the release identity to push.
-- Under **Organization Settings > Contexts**, create `npm-release` and restrict
-  it to this project, trusted users, and `main`. The release job alone uses
-  this context; do not put release credentials in project-wide variables.
-- In the context, set `GITHUB_TOKEN` to a GitHub token with read access to
-  repository pull requests. Keep it separate from the GitHub Actions CircleCI
-  token.
+Merges to `main` run tests only. CircleCI does not automatically bump the npm
+version, create release commits or push tags. Manage package versions and
+version tags manually. GitHub Actions creates a GitHub Release when a version
+tag is pushed, using generated release notes.
 
 ### npm trusted publishing
 
@@ -50,8 +37,5 @@ Before enabling publishing:
 See [CircleCI's trusted publishing guide](https://circleci.com/docs/guides/deploy/deploy-to-npm-registry/).
 CircleCI trusted publishing does not currently generate npm provenance.
 
-If `main` advances during testing, the release job waits for the newer commit
-to be released before applying its own bump; it fails after 30 minutes if that
-does not happen. If publishing fails after the tag is pushed, correct the
-configuration and rerun the failed publish job in the production workflow;
-the original release job cannot push that release again.
+If publishing fails, correct the configuration and rerun the failed publish
+job in the production workflow.

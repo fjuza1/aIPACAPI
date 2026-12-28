@@ -142,19 +142,6 @@ jobs:
       - store_artifacts:
           path: function-build
 
-  release:
-    docker:
-      - image: cimg/base:current
-    resource_class: medium.gen2
-    steps:
-      - checkout
-      - setup-node:
-          with:
-            node-version: "26.15"
-      - run:
-          name: Bump version and create tag
-          command: bash scripts/release.sh
-
   publish:
     docker:
       - image: cimg/base:current
@@ -201,14 +188,6 @@ workflows:
           filters:
             tags:
               only: /^v[0-9]+\.[0-9]+\.[0-9]+$/
-      - release:
-          context: npm-release
-          requires:
-            - test
-          filters:
-            branches:
-              only: main
-
   prod:
     when:
       and:
