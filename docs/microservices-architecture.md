@@ -174,10 +174,14 @@ failed test job remains failed and its outcome is visible after approval.
 
 After approval, `promote-prod` merges the tested pipeline commit into `prod`
 and pushes it. It fails if that commit is no longer on `main`, the merge
-conflicts, or the push is rejected. Configure a secret `GITHUB_TOKEN` in
-CircleCI with repository contents read and write access; the automatic GitHub
-Actions token is not available in CircleCI. Repository rules must permit this
-token to push to `prod`. If a push races another update, rerun the pipeline.
+conflicts, or the push is rejected. Create the CircleCI context
+`prod-promotion` and restrict it to this project, trusted users, and the `main`
+branch. Add `GITHUB_TOKEN` to that context with **Contents: Read and write**
+access to this repository; the read-only token used by `npm-release` is not
+sufficient, and the automatic GitHub Actions token is not available in CircleCI.
+Repository rules must permit the token's owner to push to `prod`. If the push
+returns 403, check the token's repository selection and permissions, owner access,
+and branch rules. If a push races another update, rerun the pipeline.
 
 `build-prod` checks out the exact promoted commit, sets `NODE_ENV` and
 `CONTEXT` to `production`, and packages the API function. It saves the result

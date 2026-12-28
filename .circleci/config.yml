@@ -180,6 +180,7 @@ workflows:
           requires:
             - test: [success, failed]
       - promote-prod:
+          context: prod-promotion
           requires:
             - approve-prod-build
       - build-prod:
