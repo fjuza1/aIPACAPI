@@ -88,9 +88,11 @@ $env:TEST_PASSWORD = '<test account password>'
 npm run test:api:integration
 ```
 
-In CircleCI, set `TEST_EMAIL` and `TEST_PASSWORD` as
-secret project environment variables (or attach a context containing them to
-the workflow job). The job sets `BASE_URL` to the test deployment. Never commit credentials.
+In CircleCI, set `BASE_URL` to the test deployment URL in the project environment
+variables (or an attached context). The job uses only this configured value,
+without a hard-coded URL or Netlify deployment lookup, and fails if it is unset
+or empty. Set `TEST_EMAIL` and `TEST_PASSWORD` as secret project environment
+variables (or attach a context containing them to the workflow job). Never commit credentials.
 The integration suite contacts the live test deployment.
 
 ### Manual CircleCI build

@@ -23,6 +23,13 @@ jobs:
             node-version: "26.15"
       - setup-node/install-packages
       - run:
+          name: Require CircleCI BASE_URL
+          command: |
+            if [ -z "${BASE_URL:-}" ]; then
+              echo "ERROR: Set BASE_URL in the CircleCI project environment variables or an attached context."
+              exit 1
+            fi
+      - run:
           command: |
             node -e "require('node:fs').mkdirSync('test-results')"
       - run:
