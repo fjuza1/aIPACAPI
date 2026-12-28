@@ -1,0 +1,92 @@
+name: Release
+
+on:
+  pull_request_target:
+    types: [closed]
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-main
+  queue: max
+
+jobs:
+  release:
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Detect version bump
+        id: bump
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const levels = [...new Set(
+            [...(process.env.PR_BODY || '').matchAll(/(?<![A-Za-z0-9_])bump:(major|minor|patch)(?![A-Za-z0-9_])/g)]
+              .map(match => match[1])
+          )];
+          if (levels.length > 1) {
+            console.error('::error::PR body contains conflicting bump levels.');
+            process.exit(1);
+          }
+          if (levels.length === 0) {
+            console.log('No bump marker found; skipping release.');
+          }
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `level=${levels[0] || ''}\n`);
+          NODE
+
+      - name: Check out main
+        if: steps.bump.outputs.level != ''
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        if: steps.bump.outputs.level != ''
+        uses: actions/setup-node@v4
+        with:
+          node-version: "26.15"
+
+      - name: Commit and tag version
+        if: steps.bump.outputs.level != ''
+        id: version
+        env:
+          BUMP: ${{ steps.bump.outputs.level }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          release_commit="$(git log -1 --format=%H --grep="^Release-PR: #${PR_NUMBER}$")"
+          if [ -n "$release_commit" ]; then
+            tag="v$(git show "${release_commit}:package.json" | node -pe "JSON.parse(require('node:fs').readFileSync(0, 'utf8')).version")"
+            test "$(git rev-parse "refs/tags/${tag}^{commit}")" = "$release_commit"
+            echo "Reusing $tag for PR #$PR_NUMBER."
+          else
+            npm version "$BUMP" --no-git-tag-version --ignore-scripts
+            tag="v$(node -p "require('./package.json').version")"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package.json package-lock.json
+            git commit -m "chore: release $tag" -m "Release-PR: #$PR_NUMBER"
+            git tag "$tag"
+            git push --atomic origin HEAD:refs/heads/main "refs/tags/$tag"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        if: steps.bump.outputs.level != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists."
+          else
+            printf '%s' "$PR_BODY" > "$RUNNER_TEMP/release-notes.md"
+            gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/release-notes.md"
+          fi
