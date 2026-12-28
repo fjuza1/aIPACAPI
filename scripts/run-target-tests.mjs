@@ -26,6 +26,7 @@ export function targetTestPlan(kind, args, env = process.env, files) {
             explicitSpecArgs = args.length > index + 1
             break
         }
+        if (arg === '--spec' || arg.startsWith('--spec=')) explicitSpecArgs = true
         if (valueOptions.has(arg) && !arg.includes('=')) {
             index += 1
             continue
