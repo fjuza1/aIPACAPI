@@ -49,7 +49,7 @@ bump="$(printf '%s' "$response" | node -e '
       }
       const body = merged[0].body ?? "";
       if (typeof body !== "string") throw new Error("invalid pull request body");
-      const tags = [...body.matchAll(/\bbump:(major|minor|patch)\b/gi)].map(match => match[1].toLowerCase());
+      const tags = [...body.matchAll(/(?:^|\r?\n)[ \t]*bump:(major|minor|patch)[ \t]*(?=\r?\n|$)/gim)].map(match => match[1].toLowerCase());
       console.log(tags.includes("major") ? "major" : tags.includes("minor") ? "minor" : "patch");
     } catch (error) {
       console.error(`Unable to determine the release version: ${error.message}`);
