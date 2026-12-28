@@ -22,9 +22,12 @@ Configure these in CircleCI for the release job:
 
 ### npm trusted publishing
 
-The tag pipeline tests the tagged commit before publishing the scoped package
-`@fjuza1/aipac-api` with `--access public`. Only tags like `v1.2.3` are
-accepted, and the tag must match the package version. It uses CircleCI OIDC,
+Publishing runs only in the `prod` workflow on `main` when you manually set
+`run_prod=true` (the default is `false`). After approval, promotion and a
+successful production build, it publishes the exact promoted commit as the
+scoped package `@fjuza1/aipac-api` with `--access public`. Branch and tag runs
+with `run_prod=false` do not publish. Each publish requires a package version
+that has not already been published to npm. It uses CircleCI OIDC,
 not an npm token. The package has a name, version, main entry point and
 explicit file list; there is currently no build script.
 
@@ -36,10 +39,9 @@ Before enabling publishing:
    CircleCI organization ID, project ID, pipeline definition ID and VCS origin
    `github.com/fjuza1/aIPACAPI`. Enable the `npm publish` action. Complete the
    first trusted publish within two days of creating the configuration.
-3. Configure a CircleCI tag-only trigger for version tags using the same
+3. Manually run the `main` pipeline with `run_prod=true` using the same
    pipeline definition. Keep automatic branch/PR triggers disabled so those
-   runs continue to go through the secret scan. Protect release tags against
-   unauthorized creation or changes. Ensure tag pipelines have the same
+   runs continue to go through the secret scan. Ensure production pipelines have the same
    `BASE_URL`, `TEST_EMAIL` and `TEST_PASSWORD` needed by integration tests.
 4. After confirming OIDC publishing works, remove any old `NPM_TOKEN` and
    `PUBLISH_NPM` settings and revoke unused npm publish tokens. Consider
@@ -51,5 +53,5 @@ CircleCI trusted publishing does not currently generate npm provenance.
 If `main` advances during testing, the release job waits for the newer commit
 to be released before applying its own bump; it fails after 30 minutes if that
 does not happen. If publishing fails after the tag is pushed, correct the
-configuration and rerun the tag pipeline; the original release job cannot
-push that release again.
+configuration and rerun the failed publish job in the production workflow;
+the original release job cannot push that release again.
