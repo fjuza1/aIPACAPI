@@ -84,8 +84,12 @@ jobs:
               exit 1
             fi
 
+            if ! git merge-base --is-ancestor origin/prod "$CIRCLE_SHA1"; then
+              echo "ERROR: prod contains changes absent from the tested commit."
+              exit 1
+            fi
             git checkout -B prod origin/prod
-            git merge "$CIRCLE_SHA1" -m "Merge tested main commit into prod"
+            git merge --ff-only "$CIRCLE_SHA1"
             promoted_sha=$(git rev-parse HEAD)
             git push origin HEAD:refs/heads/prod
 
