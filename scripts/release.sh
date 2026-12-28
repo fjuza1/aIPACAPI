@@ -59,6 +59,7 @@ bump="$(printf '%s' "$response" | node -e '
 ')"
 
 if [[ "$bump" == "none" ]]; then
+  git push origin "$CIRCLE_SHA1:refs/tags/tested-no-release-$CIRCLE_SHA1"
   echo "No pull request merged into main for this commit; skipping release."
   exit 0
 fi
@@ -84,6 +85,7 @@ for attempt in {1..60}; do
     exit 0
   fi
   if [[ "$(git rev-parse origin/main)" != "$CIRCLE_SHA1" ]] &&
+     ! git tag --points-at origin/main | grep -Fx "tested-no-release-$(git rev-parse origin/main)" >/dev/null &&
      { ! git show -s --format=%B origin/main | grep -Ex 'Release-for: [0-9a-f]{40}' >/dev/null ||
        ! git tag --points-at origin/main | grep -Ex 'v[0-9]+\.[0-9]+\.[0-9]+' >/dev/null; }; then
     echo "Waiting for a tested release of the newer main commit (attempt $attempt/60)."

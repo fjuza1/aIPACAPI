@@ -103,7 +103,14 @@ test('defaults to patch and publishes only when explicitly enabled', t => {
 test('skips commits without a matching merged pull request', t => {
   const result = runRelease(t, { pulls: [] })
   assert.equal(result.status, 0, result.stderr)
-  assert.doesNotMatch(result.commands, /npm version|git push|npm publish/)
+  assert.match(result.commands, new RegExp(`git push origin ${sha}:refs/tags/tested-no-release-${sha}`))
+  assert.doesNotMatch(result.commands, /npm version|npm publish/)
+})
+
+test('fails if a skipped commit cannot be recorded', t => {
+  const result = runRelease(t, { pulls: [], env: { PUSH_STATUS: '1' } })
+  assert.notEqual(result.status, 0)
+  assert.doesNotMatch(result.commands, /npm version|npm publish/)
 })
 
 test('rejects invalid checkouts, unrelated commits, and missing npm credentials before changing the version', t => {
@@ -198,6 +205,62 @@ test('creates and pushes the version commit and tag to a local remote', t => {
 })
 
 {
+  test('reconciles an older release after a tested direct commit', t => {
+    const dir = mkdtempSync(join(tmpdir(), 'aipac-release-direct-'))
+    t.after(() => rmSync(dir, { recursive: true, force: true }))
+    const repo = join(dir, 'repo')
+    const remote = join(dir, 'remote.git')
+    const bin = join(dir, 'bin')
+    mkdirSync(repo)
+    mkdirSync(bin)
+    const git = (...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+    git('init', '-b', 'main')
+    git('init', '--bare', remote)
+    git('config', 'user.name', 'Test')
+    git('config', 'user.email', 'test@example.invalid')
+    writeFileSync(join(repo, 'package.json'), JSON.stringify({ name: 'release-test', version: '1.0.0' }))
+    writeFileSync(join(repo, 'package-lock.json'), JSON.stringify({
+      name: 'release-test', version: '1.0.0', lockfileVersion: 3,
+      packages: { '': { name: 'release-test', version: '1.0.0' } },
+    }))
+    git('add', 'package.json', 'package-lock.json')
+    git('commit', '-m', 'Older merge')
+    const older = git('rev-parse', 'HEAD')
+    git('commit', '--allow-empty', '-m', 'Direct commit')
+    const direct = git('rev-parse', 'HEAD')
+    git('remote', 'add', 'origin', remote)
+    git('push', '-u', 'origin', 'main')
+    writeFileSync(join(bin, 'curl'), `#!/usr/bin/env bash
+if [[ "$CIRCLE_SHA1" == "$DIRECT_SHA" ]]; then
+  echo '[]'
+else
+  printf '[{"merged_at":"2026-01-01","merge_commit_sha":"%s","base":{"ref":"main"},"body":"bump:patch"}]' "$CIRCLE_SHA1"
+fi
+`, { mode: 0o755 })
+    const run = commit => {
+      git('reset', '--hard', commit)
+      const args = process.platform === 'win32'
+        ? ['-c', 'export PATH="$(cygpath -u "$MOCK_BIN"):$PATH"; exec bash "$RELEASE_SCRIPT"']
+        : [script]
+      const result = spawnSync(process.env.TEST_BASH || 'bash', args, {
+        cwd: repo,
+        encoding: 'utf8',
+        env: {
+          ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`,
+          MOCK_BIN: bin, RELEASE_SCRIPT: script, CIRCLE_BRANCH: 'main',
+          CIRCLE_SHA1: commit, DIRECT_SHA: direct, GITHUB_TOKEN: 'test-token', PUBLISH_NPM: 'false',
+        },
+      })
+      assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`)
+    }
+    run(direct)
+    assert.equal(git('ls-remote', 'origin', `refs/tags/tested-no-release-${direct}`).split(/\s+/)[0], direct)
+    run(older)
+    assert.equal(JSON.parse(git('show', 'origin/main:package.json')).version, '1.0.1')
+    assert.equal(git('rev-parse', 'origin/main^'), direct)
+    assert.match(git('log', '-1', '--format=%B', 'origin/main'), new RegExp(`Release-for: ${older}`))
+  })
+
   test('reconciles an older pipeline after a newer release and skips a repeat', t => {
     const dir = mkdtempSync(join(tmpdir(), 'aipac-release-overlap-'))
     t.after(() => rmSync(dir, { recursive: true, force: true }))
