@@ -31,6 +31,7 @@ jobs:
             status=0
             npm run ci || status=1
             npm run test:typecheck || status=1
+            npm run test:release || status=1
             circleci testsuite run "CSP tests" || status=1
             circleci testsuite run "serve tests" || status=1
             circleci testsuite run "environment tests" || status=1
@@ -57,12 +58,32 @@ jobs:
       - store_artifacts:
           path: function-build
 
+  release:
+    docker:
+      - image: cimg/base:current
+    resource_class: medium.gen2
+    steps:
+      - checkout
+      - setup-node:
+          with:
+            node-version: "26.15"
+      - run:
+          name: Bump version and optionally publish to npm
+          command: bash scripts/release.sh
+
 workflows:
   tests-only:
     when:
       not: << pipeline.parameters.run_prod >>
     jobs:
       - test
+      - release:
+          context: npm-release
+          requires:
+            - test
+          filters:
+            branches:
+              only: main
 
   prod:
     when:
