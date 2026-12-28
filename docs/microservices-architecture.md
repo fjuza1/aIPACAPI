@@ -107,15 +107,13 @@ Configure these in GitHub **Settings > Secrets and variables > Actions**:
 
 | Secret | Requirement |
 | --- | --- |
-| `CIRCLE_TOKEN` | Required: a CircleCI personal API token from a dedicated account with access only to the required project wherever possible. API v2 does not support project API tokens. |
+| `CIRCLE_TOKEN` | Required: a CircleCI personal API token from a dedicated account with access only to the required project wherever possible. |
 | `GITLEAKS_LICENSE` | Required only for organization-owned repositories; not needed for this personal-account repository. |
 | `GITHUB_TOKEN` | Automatically supplied by GitHub; do not create a separate secret or personal access token. |
 
-The optional repository **variable** `CIRCLE_PROJECT_SLUG` defaults to
-`gh/fjuza1/aIPACAPI`. It is not a secret. The workflow uses the API v2
-`POST /project/{project-slug}/pipeline` endpoint, which requires a compatible
-GitHub OAuth project; other CircleCI integrations may require a different
-trigger endpoint.
+Set the repository **variable** `CIRCLE_PIPELINE_DEFINITION_ID` to the CircleCI
+pipeline definition ID. It is not a secret. The workflow uses the API v3
+`POST /runs` endpoint to trigger that definition.
 
 Least-privilege GitHub permissions are `contents: read` at workflow level,
 plus `pull-requests: read` for the scan's PR-commit lookup. The CircleCI trigger
