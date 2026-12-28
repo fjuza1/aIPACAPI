@@ -134,7 +134,7 @@ token to push to `prod`. If a push races another update, rerun the pipeline.
 `CONTEXT` to `production`, and packages the API function. It saves the result
 as a CircleCI artifact. Function packaging does not load Netlify context
 variables. The workflow does not deploy
-to production, build a frontend, or package the edge function; no full
+to production or build a frontend; no full
 application build command is configured in this repository.
 
 This month's implementation scope is **skills and projects only**. Journey and certification schemas remain the future target, but their backend and UI work is deferred.
