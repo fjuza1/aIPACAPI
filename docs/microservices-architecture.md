@@ -100,9 +100,9 @@ branch. If automatic push triggers are enabled in CircleCI, pushes run these
 tests too.
 
 To run the production build, select **Trigger Pipeline** in CircleCI, select
-the `prod` branch, and set `run_prod` to `true`. This runs tests followed by
-the production approval and build. Setting `run_prod=true` on another branch
-does not run either workflow.
+the `main` branch, and set `run_prod` to `true`. This runs tests followed by
+production approval, promotion to `prod`, and the build. Setting
+`run_prod=true` on another branch does not run either workflow.
 
 The API can trigger the workflow with the CircleCI v2 pipeline endpoint
 (replace the project slug if the project's VCS integration uses a different
@@ -113,7 +113,7 @@ curl --request POST \
   --url https://circleci.com/api/v2/project/gh/fjuza1/aIPACAPI/pipeline \
   --header "Circle-Token: ${CIRCLECI_TOKEN}" \
   --header 'content-type: application/json' \
-  --data '{"branch":"prod","parameters":{"run_prod":true}}'
+  --data '{"branch":"main","parameters":{"run_prod":true}}'
 ```
 
 The workflow runs the tests first, using `TEST_ENV=ci`, the configured
@@ -123,9 +123,17 @@ results, then select **Approve** on `approve-prod-build` to continue, or
 cancel the workflow. Approval is available whether tests pass or fail; a
 failed test job remains failed and its outcome is visible after approval.
 
-`build-prod` sets `NODE_ENV` and `CONTEXT` to `production` and packages the API
-function from `prod`. It saves the result as a CircleCI artifact. Function
-packaging does not load Netlify context variables. The workflow does not deploy
+After approval, `promote-prod` merges the tested pipeline commit into `prod`
+and pushes it. It fails if that commit is no longer on `main`, the merge
+conflicts, or the push is rejected. Configure a secret `GITHUB_TOKEN` in
+CircleCI with repository contents read and write access; the automatic GitHub
+Actions token is not available in CircleCI. Repository rules must permit this
+token to push to `prod`. If a push races another update, rerun the pipeline.
+
+`build-prod` checks out the exact promoted commit, sets `NODE_ENV` and
+`CONTEXT` to `production`, and packages the API function. It saves the result
+as a CircleCI artifact. Function packaging does not load Netlify context
+variables. The workflow does not deploy
 to production, build a frontend, or package the edge function; no full
 application build command is configured in this repository.
 
