@@ -23,7 +23,7 @@ export function targetTestPlan(kind, args, env = process.env, files) {
     for (let index = 0; index < args.length; index += 1) {
         const arg = args[index]
         if (arg === '--') {
-            explicitSpecArgs = args.length > index + 1
+            explicitSpecArgs = explicitSpecArgs || args.length > index + 1
             break
         }
         if (arg === '--spec' || arg.startsWith('--spec=')) explicitSpecArgs = true
