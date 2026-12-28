@@ -20,7 +20,7 @@ jobs:
       - setup-node:
           with:
             node-version: "26.15"
-      - setup-node/install-packages
+      - run: npm ci
       - run:
           name: Require CircleCI BASE_URL
           command: |
@@ -42,6 +42,7 @@ jobs:
             circleci testsuite run "serve tests" || status=1
             circleci testsuite run "environment tests" || status=1
             circleci testsuite run "API integration tests" || status=1
+            npm run build --if-present || status=1
             exit "$status"
       - store_test_results:
           path: test-results
@@ -151,15 +152,47 @@ jobs:
           with:
             node-version: "26.15"
       - run:
-          name: Bump version and optionally publish to npm
+          name: Bump version and create tag
           command: bash scripts/release.sh
+
+  publish:
+    docker:
+      - image: cimg/base:current
+    resource_class: medium.gen2
+    steps:
+      - checkout
+      - setup-node:
+          with:
+            node-version: "26.15"
+      - run: npm ci
+      - run: npm run build --if-present
+      - run:
+          name: Publish tagged version to npm
+          command: |
+            set -euo pipefail
+            set +x
+            version=$(node -p "require('./package.json').version")
+            if [ "$CIRCLE_TAG" != "v$version" ]; then
+              echo "ERROR: Tag $CIRCLE_TAG does not match package version $version."
+              exit 1
+            fi
+            NPM_ID_TOKEN=$(circleci run oidc get --claims '{"aud": "npm:registry.npmjs.org"}')
+            if [ -z "$NPM_ID_TOKEN" ]; then
+              echo "ERROR: CircleCI did not return an npm OIDC token."
+              exit 1
+            fi
+            export NPM_ID_TOKEN
+            npm publish --registry=https://registry.npmjs.org/ --access public
 
 workflows:
   tests-only:
     when:
       not: << pipeline.parameters.run_prod >>
     jobs:
-      - test
+      - test:
+          filters:
+            tags:
+              only: /^v[0-9]+\.[0-9]+\.[0-9]+$/
       - release:
           context: npm-release
           requires:
@@ -167,6 +200,14 @@ workflows:
           filters:
             branches:
               only: main
+      - publish:
+          requires:
+            - test
+          filters:
+            branches:
+              ignore: /.*/
+            tags:
+              only: /^v[0-9]+\.[0-9]+\.[0-9]+$/
 
   prod:
     when:

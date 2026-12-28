@@ -127,9 +127,11 @@ credentials to fork code. Same-repository PRs trigger their head branch, not
 GitHub's synthetic merge ref; pushes trigger the pushed branch. A branch with
 an open PR can therefore produce both a push and a PR pipeline.
 
-**Disable CircleCI's automatic push/PR triggers and any other automated test
-triggers for this project before enabling this workflow.** Otherwise CircleCI
-can start tests independently before the scan finishes. Manual pipeline
+**Disable CircleCI's automatic branch push/PR triggers and any other automated
+branch test triggers for this project before enabling this workflow.** Otherwise
+CircleCI can start branch tests independently before the scan finishes. A
+separate tag-only trigger is needed for npm releases; it runs tests without
+this GitHub Actions scan, so protect release tags. Manual pipeline
 triggers also bypass this gate and should be restricted to trusted operators.
 The API selects the branch's current tip, not an immutable scanned SHA; if the
 branch advances during the scan, it must be rescanned before manually relying

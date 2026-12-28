@@ -9,15 +9,6 @@ fi
 : "${CIRCLE_SHA1:?CIRCLE_SHA1 is required}"
 : "${GITHUB_TOKEN:?GITHUB_TOKEN is required to read merged pull requests}"
 
-publish="${PUBLISH_NPM:-false}"
-if [[ "$publish" != "true" && "$publish" != "false" ]]; then
-  echo "PUBLISH_NPM must be true or false." >&2
-  exit 1
-fi
-if [[ "$publish" == "true" ]]; then
-  : "${NPM_TOKEN:?NPM_TOKEN is required when PUBLISH_NPM is true}"
-fi
-
 if [[ "$(git rev-parse HEAD)" != "$CIRCLE_SHA1" ]]; then
   echo "Release checkout does not match this pipeline." >&2
   exit 1
@@ -93,7 +84,7 @@ for attempt in {1..60}; do
     continue
   fi
   git reset --hard origin/main
-  version="$(npm version "$bump" -m "chore(release): %s [skip ci]
+  version="$(npm version "$bump" -m "chore(release): %s
 
 Release-for: $CIRCLE_SHA1")"
   if git push --atomic origin HEAD:refs/heads/main "refs/tags/${version}"; then
@@ -111,14 +102,4 @@ done
 if [[ "$released" != true ]]; then
   echo "Timed out waiting for a tested release of main." >&2
   exit 1
-fi
-
-if [[ "$publish" == "true" ]]; then
-  npm_config_userconfig="$(mktemp)"
-  export npm_config_userconfig
-  trap 'rm -f "$npm_config_userconfig"' EXIT
-  printf '%s\n' '//registry.npmjs.org/:_authToken=${NPM_TOKEN}' > "$npm_config_userconfig"
-  npm publish --registry=https://registry.npmjs.org/ --access public
-else
-  echo "npm publishing is disabled; set PUBLISH_NPM=true in CircleCI to enable it."
 fi

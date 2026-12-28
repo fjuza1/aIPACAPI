@@ -51,10 +51,6 @@ touch "$MOCK_LOG.waited"
     npm: `#!/usr/bin/env bash
 printf 'npm %s\\n' "$*" >> "$MOCK_LOG"
 if [[ "$1" == version ]]; then echo v0.2.0; fi
-if [[ "$1" == publish ]]; then
-  [[ -f "$npm_config_userconfig" ]] || exit 1
-  grep -Fq '\${NPM_TOKEN}' "$npm_config_userconfig" || exit 1
-fi
 `,
   }
   for (const [name, content] of Object.entries(commands)) {
@@ -73,7 +69,6 @@ fi
       CIRCLE_BRANCH: 'main',
       CIRCLE_SHA1: sha,
       GITHUB_TOKEN: 'test-token',
-      PUBLISH_NPM: 'false',
       MOCK_LOG: log,
       MOCK_RESPONSE: response,
       MOCK_BIN: dir,
@@ -85,7 +80,7 @@ fi
   return { ...result, commands: readFileSync(log, 'utf8') }
 }
 
-test('bumps the highest requested version and pushes its tag without publishing by default', t => {
+test('bumps the highest requested version and pushes its tag without publishing', t => {
   const result = runRelease(t, { body: 'bump:minor\nbump:major' })
   assert.equal(result.status, 0, result.stderr)
   assert.match(result.commands, /npm version major/)
@@ -93,11 +88,11 @@ test('bumps the highest requested version and pushes its tag without publishing 
   assert.doesNotMatch(result.commands, /npm publish/)
 })
 
-test('defaults to patch and publishes only when explicitly enabled', t => {
-  const result = runRelease(t, { body: '', env: { PUBLISH_NPM: 'true', NPM_TOKEN: 'test-npm-token' } })
+test('defaults to patch without publishing from the release job', t => {
+  const result = runRelease(t, { body: '' })
   assert.equal(result.status, 0, result.stderr)
   assert.match(result.commands, /npm version patch/)
-  assert.match(result.commands, /npm publish --registry=https:\/\/registry\.npmjs\.org\/ --access public/)
+  assert.doesNotMatch(result.commands, /npm publish/)
 })
 
 test('skips commits without a matching merged pull request', t => {
@@ -113,8 +108,8 @@ test('fails if a skipped commit cannot be recorded', t => {
   assert.doesNotMatch(result.commands, /npm version|npm publish/)
 })
 
-test('rejects invalid checkouts, unrelated commits, and missing npm credentials before changing the version', t => {
-  for (const env of [{ HEAD_SHA: 'other' }, { ANCESTOR_STATUS: '1' }, { PUBLISH_NPM: 'true', NPM_TOKEN: '' }]) {
+test('rejects invalid checkouts and unrelated commits before changing the version', t => {
+  for (const env of [{ HEAD_SHA: 'other' }, { ANCESTOR_STATUS: '1' }]) {
     const result = runRelease(t, { env })
     assert.notEqual(result.status, 0)
     assert.doesNotMatch(result.commands, /npm version|git push|npm publish/)
@@ -122,16 +117,16 @@ test('rejects invalid checkouts, unrelated commits, and missing npm credentials 
 })
 
 test('does not publish when the git push fails', t => {
-  const result = runRelease(t, { env: { PUBLISH_NPM: 'true', NPM_TOKEN: 'test-npm-token', PUSH_STATUS: '1' } })
+  const result = runRelease(t, { env: { PUSH_STATUS: '1' } })
   assert.notEqual(result.status, 0)
   assert.doesNotMatch(result.commands, /npm publish/)
 })
 
-test('retries a rejected push before publishing', t => {
-  const result = runRelease(t, { env: { FAIL_FIRST_PUSH: 'true', PUBLISH_NPM: 'true', NPM_TOKEN: 'test-npm-token' } })
+test('retries a rejected push without publishing', t => {
+  const result = runRelease(t, { env: { FAIL_FIRST_PUSH: 'true' } })
   assert.equal(result.status, 0, result.stderr)
   assert.equal((result.commands.match(/git push --atomic/g) ?? []).length, 2)
-  assert.equal((result.commands.match(/npm publish/g) ?? []).length, 1)
+  assert.doesNotMatch(result.commands, /npm publish/)
   assert.match(result.commands, /git tag -d v0\.2\.0/)
 })
 
@@ -195,13 +190,13 @@ test('creates and pushes the version commit and tag to a local remote', t => {
       CIRCLE_BRANCH: 'main',
       CIRCLE_SHA1: commit,
       GITHUB_TOKEN: 'test-token',
-      PUBLISH_NPM: 'false',
     },
   })
   assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`)
   assert.equal(JSON.parse(git('show', 'origin/main:package.json')).version, '1.1.0')
   assert.equal(JSON.parse(git('show', 'origin/main:package-lock.json')).version, '1.1.0')
   assert.equal(git('rev-parse', 'origin/main'), git('rev-parse', 'v1.1.0^{}'))
+  assert.doesNotMatch(git('show', '-s', '--format=%B', 'v1.1.0'), /\[skip ci\]|\[ci skip\]/i)
 })
 
 {
@@ -248,7 +243,7 @@ fi
         env: {
           ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`,
           MOCK_BIN: bin, RELEASE_SCRIPT: script, CIRCLE_BRANCH: 'main',
-          CIRCLE_SHA1: commit, DIRECT_SHA: direct, GITHUB_TOKEN: 'test-token', PUBLISH_NPM: 'false',
+          CIRCLE_SHA1: commit, DIRECT_SHA: direct, GITHUB_TOKEN: 'test-token',
         },
       })
       assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`)
@@ -300,7 +295,7 @@ printf '[{"merged_at":"2026-01-01","merge_commit_sha":"%s","base":{"ref":"main"}
         env: {
           ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`,
           MOCK_BIN: bin, RELEASE_SCRIPT: script, CIRCLE_BRANCH: 'main',
-          CIRCLE_SHA1: commit, GITHUB_TOKEN: 'test-token', PUBLISH_NPM: 'false',
+          CIRCLE_SHA1: commit, GITHUB_TOKEN: 'test-token',
         },
       })
       assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`)
