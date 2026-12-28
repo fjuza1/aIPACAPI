@@ -1,7 +1,7 @@
 {
     "type": "module",
     "name": "@fjuza1/aipac-api",
-    "version": "0.0.1",
+    "version": "0.1.0",
     "main": "./api/app.mjs",
     "files": [
         "api/app.mjs",
