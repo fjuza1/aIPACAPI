@@ -76,8 +76,7 @@ values in local mode. If `BASE_URL` is unset, it defaults to
 `http://localhost:4000`. Legacy `test-aipac/cypress.env.json`,
 `TEST_USER_EMAIL`/`TEST_USER_PASSWORD`, `baseUrl`, and their `CYPRESS_`
 aliases remain supported; `.env` takes precedence over the JSON file. Use
-Set `TEST_ENV=ci` to use process environment variables without reading local
-test environment files, even when running locally. `CI=true` or `CIRCLECI=true`
+Set `TEST_ENV=ci` to use process environment variables without reading local test environment files, even when running locally.
 also selects this mode. For example, in PowerShell:
 
 ```powershell
