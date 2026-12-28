@@ -15,10 +15,11 @@ export function testMode(env = process.env) {
 }
 
 function aliases(env) {
+    const first = (...values) => values.find(value => value !== undefined && value !== null && value !== '')
     return {
-        BASE_URL: env.BASE_URL ?? env.CYPRESS_BASE_URL ?? env.baseUrl ?? env.CYPRESS_baseUrl,
-        TEST_EMAIL: env.TEST_EMAIL ?? env.CYPRESS_TEST_EMAIL ?? env.TEST_USER_EMAIL ?? env.CYPRESS_TEST_USER_EMAIL,
-        TEST_PASSWORD: env.TEST_PASSWORD ?? env.CYPRESS_TEST_PASSWORD ?? env.TEST_USER_PASSWORD ?? env.CYPRESS_TEST_USER_PASSWORD,
+        BASE_URL: first(env.BASE_URL, env.CYPRESS_BASE_URL, env.baseUrl, env.CYPRESS_baseUrl),
+        TEST_EMAIL: first(env.TEST_EMAIL, env.CYPRESS_TEST_EMAIL, env.TEST_USER_EMAIL, env.CYPRESS_TEST_USER_EMAIL),
+        TEST_PASSWORD: first(env.TEST_PASSWORD, env.CYPRESS_TEST_PASSWORD, env.TEST_USER_PASSWORD, env.CYPRESS_TEST_USER_PASSWORD),
         TEST_FIXTURE_EMAIL: env.TEST_FIXTURE_EMAIL,
         TEST_FIXTURE_PASSWORD: env.TEST_FIXTURE_PASSWORD,
         TEST_FIXTURE_USER_ID: env.TEST_FIXTURE_USER_ID,

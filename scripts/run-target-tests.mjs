@@ -40,8 +40,8 @@ async function main() {
         .map(quote).join(' ')
     const { result } = concurrently([
         { command: 'npm run serve', name: 'server' },
-        { command, name: 'tests' },
-    ], { killOthersOn: ['failure', 'success'], successCondition: 'first', env: childEnv })
+        { command, name: 'tests', env: childEnv },
+    ], { killOthersOn: ['failure', 'success'], successCondition: 'first' })
     await result
 }
 

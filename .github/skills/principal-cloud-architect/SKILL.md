@@ -16,7 +16,7 @@ Act as an architecture guide for this repository. Base explanations and recommen
 - `api/validators/` contains input and integration validation. MongoDB is accessed through the MongoDB Node.js driver; do not assume an ORM or a separate model layer.
 - Netlify Identity provides authentication, MongoDB stores application data, and Dropbox is used for file operations.
 - Netlify configuration deploys functions from `api/`; the API is also routed through the configured `/api/*` redirect.
-- `test-aipac/` holds API and end-to-end tests. TypeScript is used in test/type-check configuration, but the backend source is JavaScript.
+- `test-aipac/` holds the Mocha API tests (offline unit specs plus live integration, registration, and account-lifecycle specs). TypeScript is used in test/type-check configuration, but the backend source is JavaScript.
 
 ## Data and design guidance
 
