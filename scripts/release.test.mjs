@@ -24,15 +24,29 @@ function runRelease(t, { body = 'bump:minor', pulls, env = {} } = {}) {
     git: `#!/usr/bin/env bash
 printf 'git %s\\n' "$*" >> "$MOCK_LOG"
 case "$1" in
-  rev-parse) if [[ "$2" == HEAD ]]; then echo "$CIRCLE_SHA1"; else echo "\${REMOTE_SHA:-$CIRCLE_SHA1}"; fi ;;
+  rev-parse)
+    if [[ "$2" == HEAD ]]; then echo "\${HEAD_SHA:-$CIRCLE_SHA1}"
+    elif [[ "$2" == origin/main ]]; then echo "\${REMOTE_SHA:-$CIRCLE_SHA1}"
+    else echo false; fi ;;
+  show) if [[ -f "$MOCK_LOG.waited" ]]; then echo "Release-for: 1111111111111111111111111111111111111111"; fi ;;
+  tag) if [[ "$2" == --points-at && -f "$MOCK_LOG.waited" && "\${NO_RELEASE_TAG:-}" != true ]]; then echo v0.2.0; fi ;;
+  merge-base) exit "\${ANCESTOR_STATUS:-0}" ;;
   status) printf '%s' "\${DIRTY:-}" ;;
-  push) exit "\${PUSH_STATUS:-0}" ;;
+  push)
+    if [[ "\${FAIL_FIRST_PUSH:-}" == true && ! -f "$MOCK_LOG.push-failed" ]]; then
+      touch "$MOCK_LOG.push-failed"
+      exit 1
+    fi
+    exit "\${PUSH_STATUS:-0}" ;;
 esac
 `,
     curl: `#!/usr/bin/env bash
 printf 'curl\\n' >> "$MOCK_LOG"
 if [[ "\${CURL_STATUS:-0}" != 0 ]]; then exit "$CURL_STATUS"; fi
 cat "$MOCK_RESPONSE"
+`,
+    sleep: `#!/usr/bin/env bash
+touch "$MOCK_LOG.waited"
 `,
     npm: `#!/usr/bin/env bash
 printf 'npm %s\\n' "$*" >> "$MOCK_LOG"
@@ -92,8 +106,8 @@ test('skips commits without a matching merged pull request', t => {
   assert.doesNotMatch(result.commands, /npm version|git push|npm publish/)
 })
 
-test('rejects stale checkouts and missing npm credentials before changing the version', t => {
-  for (const env of [{ REMOTE_SHA: 'newer' }, { PUBLISH_NPM: 'true', NPM_TOKEN: '' }]) {
+test('rejects invalid checkouts, unrelated commits, and missing npm credentials before changing the version', t => {
+  for (const env of [{ HEAD_SHA: 'other' }, { ANCESTOR_STATUS: '1' }, { PUBLISH_NPM: 'true', NPM_TOKEN: '' }]) {
     const result = runRelease(t, { env })
     assert.notEqual(result.status, 0)
     assert.doesNotMatch(result.commands, /npm version|git push|npm publish/)
@@ -104,6 +118,28 @@ test('does not publish when the git push fails', t => {
   const result = runRelease(t, { env: { PUBLISH_NPM: 'true', NPM_TOKEN: 'test-npm-token', PUSH_STATUS: '1' } })
   assert.notEqual(result.status, 0)
   assert.doesNotMatch(result.commands, /npm publish/)
+})
+
+test('retries a rejected push before publishing', t => {
+  const result = runRelease(t, { env: { FAIL_FIRST_PUSH: 'true', PUBLISH_NPM: 'true', NPM_TOKEN: 'test-npm-token' } })
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal((result.commands.match(/git push --atomic/g) ?? []).length, 2)
+  assert.equal((result.commands.match(/npm publish/g) ?? []).length, 1)
+  assert.match(result.commands, /git tag -d v0\.2\.0/)
+})
+
+test('waits for a newer main commit to be released before bumping', t => {
+  const result = runRelease(t, { env: { REMOTE_SHA: 'newer' } })
+  assert.equal(result.status, 0, result.stderr)
+  assert.match(result.stdout, /Waiting for a tested release/)
+  assert.match(result.commands, /npm version minor/)
+})
+
+test('does not release an untagged newer commit', t => {
+  const result = runRelease(t, { env: { REMOTE_SHA: 'newer', NO_RELEASE_TAG: 'true' } })
+  assert.notEqual(result.status, 0)
+  assert.match(result.stderr, /Timed out waiting/)
+  assert.doesNotMatch(result.commands, /npm version|git push|npm publish/)
 })
 
 test('creates and pushes the version commit and tag to a local remote', t => {
@@ -160,3 +196,57 @@ test('creates and pushes the version commit and tag to a local remote', t => {
   assert.equal(JSON.parse(git('show', 'origin/main:package-lock.json')).version, '1.1.0')
   assert.equal(git('rev-parse', 'origin/main'), git('rev-parse', 'v1.1.0^{}'))
 })
+
+{
+  test('reconciles an older pipeline after a newer release and skips a repeat', t => {
+    const dir = mkdtempSync(join(tmpdir(), 'aipac-release-overlap-'))
+    t.after(() => rmSync(dir, { recursive: true, force: true }))
+    const repo = join(dir, 'repo')
+    const remote = join(dir, 'remote.git')
+    const bin = join(dir, 'bin')
+    mkdirSync(repo)
+    mkdirSync(bin)
+    const git = (...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+    git('init', '-b', 'main')
+    git('init', '--bare', remote)
+    git('config', 'user.name', 'Test')
+    git('config', 'user.email', 'test@example.invalid')
+    writeFileSync(join(repo, 'package.json'), JSON.stringify({ name: 'release-test', version: '1.0.0' }))
+    writeFileSync(join(repo, 'package-lock.json'), JSON.stringify({
+      name: 'release-test', version: '1.0.0', lockfileVersion: 3,
+      packages: { '': { name: 'release-test', version: '1.0.0' } },
+    }))
+    git('add', 'package.json', 'package-lock.json')
+    git('commit', '-m', 'Older merge')
+    const older = git('rev-parse', 'HEAD')
+    git('commit', '--allow-empty', '-m', 'Newer merge')
+    const newer = git('rev-parse', 'HEAD')
+    git('remote', 'add', 'origin', remote)
+    git('push', '-u', 'origin', 'main')
+    writeFileSync(join(bin, 'curl'), `#!/usr/bin/env bash
+printf '[{"merged_at":"2026-01-01","merge_commit_sha":"%s","base":{"ref":"main"},"body":"bump:patch"}]' "$CIRCLE_SHA1"
+`, { mode: 0o755 })
+    const run = commit => {
+      git('reset', '--hard', commit)
+      const args = process.platform === 'win32'
+        ? ['-c', 'export PATH="$(cygpath -u "$MOCK_BIN"):$PATH"; exec bash "$RELEASE_SCRIPT"']
+        : [script]
+      const result = spawnSync(process.env.TEST_BASH || 'bash', args, {
+        cwd: repo,
+        encoding: 'utf8',
+        env: {
+          ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`,
+          MOCK_BIN: bin, RELEASE_SCRIPT: script, CIRCLE_BRANCH: 'main',
+          CIRCLE_SHA1: commit, GITHUB_TOKEN: 'test-token', PUBLISH_NPM: 'false',
+        },
+      })
+      assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`)
+    }
+    const commits = [newer, older]
+    for (const commit of [...commits, commits[0]]) run(commit)
+    assert.equal(JSON.parse(git('show', 'origin/main:package.json')).version, '1.0.2')
+    const log = git('log', '--first-parent', '--format=%B', 'origin/main')
+    assert.equal(log.split(`Release-for: ${older}`).length - 1, 1)
+    assert.equal(log.split(`Release-for: ${newer}`).length - 1, 1)
+  })
+}

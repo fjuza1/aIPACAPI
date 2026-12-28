@@ -25,7 +25,8 @@ Configure these in CircleCI:
 
 Publishing uses the public npm registry and `--access public`. Check npm
 package ownership and settings before enabling it. If `main` advances during
-testing, the release job fails instead of publishing outdated code. If npm
+testing, the release job waits for the newer commit to be released before
+applying its own bump; it fails after 30 minutes if that does not happen. If npm
 publishing fails after the commit and tag were pushed, fix npm credentials,
 check out the pushed release tag, and run `npm publish --access public`
 manually; rerunning the original job cannot push that release again.

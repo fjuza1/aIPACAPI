@@ -81,7 +81,6 @@ workflows:
           context: npm-release
           requires:
             - test
-          serial-group: << pipeline.project.slug >>/npm-release
           filters:
             branches:
               only: main

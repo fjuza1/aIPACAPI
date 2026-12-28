@@ -18,9 +18,8 @@ if [[ "$publish" == "true" ]]; then
   : "${NPM_TOKEN:?NPM_TOKEN is required when PUBLISH_NPM is true}"
 fi
 
-git fetch --tags origin main
-if [[ "$(git rev-parse HEAD)" != "$CIRCLE_SHA1" || "$(git rev-parse origin/main)" != "$CIRCLE_SHA1" ]]; then
-  echo "main has changed since this pipeline started; refusing to release an outdated commit." >&2
+if [[ "$(git rev-parse HEAD)" != "$CIRCLE_SHA1" ]]; then
+  echo "Release checkout does not match this pipeline." >&2
   exit 1
 fi
 if [[ -n "$(git status --porcelain)" ]]; then
@@ -67,8 +66,50 @@ fi
 echo "Bumping $bump version."
 git config user.name "circleci-bot"
 git config user.email "circleci-bot@users.noreply.github.com"
-version="$(npm version "$bump" -m 'chore(release): %s [skip ci]')"
-git push --atomic origin HEAD:refs/heads/main "refs/tags/${version}"
+
+push_attempts=0
+released=false
+for attempt in {1..60}; do
+  if [[ "$(git rev-parse --is-shallow-repository)" == "true" ]]; then
+    git fetch --unshallow --tags origin main
+  else
+    git fetch --tags origin main
+  fi
+  if ! git merge-base --is-ancestor "$CIRCLE_SHA1" origin/main; then
+    echo "Pipeline commit is no longer an ancestor of main." >&2
+    exit 1
+  fi
+  if git log --first-parent --format=%B origin/main | grep -Fx "Release-for: $CIRCLE_SHA1" >/dev/null; then
+    echo "This pipeline commit has already been released."
+    exit 0
+  fi
+  if [[ "$(git rev-parse origin/main)" != "$CIRCLE_SHA1" ]] &&
+     { ! git show -s --format=%B origin/main | grep -Ex 'Release-for: [0-9a-f]{40}' >/dev/null ||
+       ! git tag --points-at origin/main | grep -Ex 'v[0-9]+\.[0-9]+\.[0-9]+' >/dev/null; }; then
+    echo "Waiting for a tested release of the newer main commit (attempt $attempt/60)."
+    if [[ "$attempt" != 60 ]]; then sleep 30; fi
+    continue
+  fi
+  git reset --hard origin/main
+  version="$(npm version "$bump" -m "chore(release): %s [skip ci]
+
+Release-for: $CIRCLE_SHA1")"
+  if git push --atomic origin HEAD:refs/heads/main "refs/tags/${version}"; then
+    released=true
+    break
+  fi
+  git tag -d "$version"
+  push_attempts=$((push_attempts + 1))
+  if [[ "$push_attempts" == 5 ]]; then
+    echo "Unable to push release after $push_attempts attempts." >&2
+    exit 1
+  fi
+done
+
+if [[ "$released" != true ]]; then
+  echo "Timed out waiting for a tested release of main." >&2
+  exit 1
+fi
 
 if [[ "$publish" == "true" ]]; then
   npm_config_userconfig="$(mktemp)"
