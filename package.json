@@ -2,6 +2,13 @@
     "type": "module",
     "name": "@fjuza1/aipac-api",
     "version": "0.1.0",
+    "main": "./api/app.mjs",
+    "files": [
+        "api/app.mjs",
+        "api/services",
+        "api/shared",
+        "api/validators"
+    ],
     "scripts": {
         "serve": "node scripts/serve.mjs",
         "live": "npx netlify dev --live=aipac --context=dev",
@@ -13,6 +20,7 @@
         "test:csp": "node --test scripts/netlify-identity-csp.test.mjs",
         "test:serve": "node --test scripts/serve.test.mjs",
         "test:environment": "node --test scripts/test-environment.test.mjs",
+        "test:release": "node --test scripts/release.test.mjs",
         "test:unit:smoke": "npm run test:unit -- --grep @smoke",
         "test:api:integration": "node scripts/run-target-tests.mjs integration",
         "test:api:registration": "node scripts/run-target-tests.mjs registration",
