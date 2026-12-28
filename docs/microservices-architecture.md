@@ -93,11 +93,61 @@ secret project environment variables (or attach a context containing them to
 the workflow job). The job sets `BASE_URL` to the test deployment. Never commit credentials.
 The integration suite contacts the live test deployment.
 
+### Secret scan before CircleCI tests
+
+[Secret scan and CircleCI tests](../.github/workflows/secret-scan-circleci.yml)
+runs `gitleaks/gitleaks-action@v2` on pull requests and pushes to every branch
+(not tags). Checkout fetches the full history. The `trigger-circleci` job has
+`needs: secret-scan`, so a failed or cancelled scan prevents the API request;
+there is no `always()` or `continue-on-error` bypass.
+
+Configure these in GitHub **Settings > Secrets and variables > Actions**:
+
+| Secret | Requirement |
+| --- | --- |
+| `CIRCLE_TOKEN` | Required: a CircleCI personal API token from a dedicated account with access only to the required project wherever possible. API v2 does not support project API tokens. |
+| `GITLEAKS_LICENSE` | Required only for organization-owned repositories; not needed for this personal-account repository. |
+| `GITHUB_TOKEN` | Automatically supplied by GitHub; do not create a separate secret or personal access token. |
+
+The optional repository **variable** `CIRCLE_PROJECT_SLUG` defaults to
+`gh/fjuza1/aIPACAPI`. It is not a secret. The workflow uses the API v2
+`POST /project/{project-slug}/pipeline` endpoint, which requires a compatible
+GitHub OAuth project; other CircleCI integrations may require a different
+trigger endpoint.
+
+Least-privilege GitHub permissions are `contents: read` at workflow level,
+plus `pull-requests: read` for the scan's PR-commit lookup. The CircleCI trigger
+job uses `permissions: {}` and does not check out or execute repository code.
+Gitleaks PR comments and SARIF artifact uploads are disabled; no
+`pull-requests: write`, `security-events: write`, or other write permissions
+are granted.
+
+Fork PRs and Dependabot runs are scanned but do not trigger CircleCI because
+they cannot use `CIRCLE_TOKEN`. Do not switch to `pull_request_target` to expose
+credentials to fork code. Same-repository PRs trigger their head branch, not
+GitHub's synthetic merge ref; pushes trigger the pushed branch. A branch with
+an open PR can therefore produce both a push and a PR pipeline.
+
+**Disable CircleCI's automatic push/PR triggers and any other automated test
+triggers for this project before enabling this workflow.** Otherwise CircleCI
+can start tests independently before the scan finishes. Manual pipeline
+triggers also bypass this gate and should be restricted to trusted operators.
+The API selects the branch's current tip, not an immutable scanned SHA; if the
+branch advances during the scan, it must be rescanned before manually relying
+on that pipeline as validation of a particular revision.
+
+The request explicitly sets `run_prod=false`, preserving the tests-only
+workflow. A missing token, HTTP error, or invalid/error pipeline response fails
+the trigger job. Its success means CircleCI accepted the pipeline, not that
+the test suite passed; inspect CircleCI's test status separately. Existing
+`TEST_EMAIL` and `TEST_PASSWORD` remain CircleCI project secrets, not GitHub
+secrets for this trigger.
+
 ### Manual CircleCI build
 
 With `run_prod=false` (the default), a pipeline runs only the test job on any
-branch. If automatic push triggers are enabled in CircleCI, pushes run these
-tests too.
+branch. Automated runs should use the scan-gated GitHub Actions workflow above,
+with CircleCI's independent automatic triggers disabled.
 
 To run the production build, select **Trigger Pipeline** in CircleCI, select
 the `prod` branch, and set `run_prod` to `true`. This runs tests followed by
