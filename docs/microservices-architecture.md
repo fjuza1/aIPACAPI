@@ -75,8 +75,8 @@ Test mode defaults to local. Put `TEST_EMAIL`, `TEST_PASSWORD`, and optionally
 values in local mode. If `BASE_URL` is unset, it defaults to
 `http://localhost:4000`. Legacy `test-aipac/cypress.env.json`,
 `TEST_USER_EMAIL`/`TEST_USER_PASSWORD`, `baseUrl`, and their `CYPRESS_`
-aliases remain supported; `.env` takes precedence over the JSON file. Use
-Set `TEST_ENV=ci` to use process environment variables without reading local
+aliases remain supported; `.env` takes precedence over the JSON file.
+Use `TEST_ENV=ci` to use process environment variables without reading local
 test environment files, even when running locally. `CI=true` or `CIRCLECI=true`
 also selects this mode. For example, in PowerShell:
 
@@ -88,21 +88,70 @@ $env:TEST_PASSWORD = '<test account password>'
 npm run test:api:integration
 ```
 
-In CircleCI, set `TEST_EMAIL` and `TEST_PASSWORD` as
-secret project environment variables (or attach a context containing them to
-the workflow job). The job sets `BASE_URL` to the test deployment. Never commit credentials.
+In CircleCI, set `BASE_URL` to the test deployment URL in the project environment
+variables (or an attached context). The job uses only this configured value,
+without a hard-coded URL or Netlify deployment lookup, and fails if it is unset
+or empty. Set `TEST_EMAIL` and `TEST_PASSWORD` as secret project environment
+variables (or attach a context containing them to the workflow job). Never commit credentials.
 The integration suite contacts the live test deployment.
+
+### Secret scan before CircleCI tests
+
+[Secret scan and CircleCI tests](../.github/workflows/secret-scan-circleci.yml)
+installs the Gitleaks CLI and scans pull requests and pushes to every branch
+(not tags). Checkout fetches the full history. The `trigger-circleci` job has
+`needs: secret-scan`, so a failed or cancelled scan prevents the API request;
+there is no `always()` or `continue-on-error` bypass.
+
+Configure these in GitHub **Settings > Secrets and variables > Actions**:
+
+| Secret | Requirement |
+| --- | --- |
+| `CIRCLE_TOKEN` | Required: a CircleCI personal API token from a dedicated account with access only to the required project wherever possible. |
+| `GITHUB_TOKEN` | Automatically supplied by GitHub; do not create a separate secret or personal access token. |
+
+Set the repository **variable** `CIRCLE_PIPELINE_DEFINITION_ID` to the CircleCI
+pipeline definition ID. It is not a secret. The workflow uses the API v3
+`POST /runs` endpoint to trigger that definition.
+
+Least-privilege GitHub permissions are `contents: read` at workflow level,
+plus `pull-requests: read` for the scan's PR-commit lookup. The CircleCI trigger
+job uses `permissions: {}` and does not check out or execute repository code.
+Gitleaks PR comments and SARIF artifact uploads are disabled; no
+`pull-requests: write`, `security-events: write`, or other write permissions
+are granted.
+
+Fork PRs and Dependabot runs are scanned but do not trigger CircleCI because
+they cannot use `CIRCLE_TOKEN`. Do not switch to `pull_request_target` to expose
+credentials to fork code. Same-repository PRs trigger their head branch, not
+GitHub's synthetic merge ref; pushes trigger the pushed branch. A branch with
+an open PR can therefore produce both a push and a PR pipeline.
+
+**Disable CircleCI's automatic push/PR triggers and any other automated test
+triggers for this project before enabling this workflow.** Otherwise CircleCI
+can start tests independently before the scan finishes. Manual pipeline
+triggers also bypass this gate and should be restricted to trusted operators.
+The API selects the branch's current tip, not an immutable scanned SHA; if the
+branch advances during the scan, it must be rescanned before manually relying
+on that pipeline as validation of a particular revision.
+
+The request explicitly sets `run_prod=false`, preserving the tests-only
+workflow. A missing token, HTTP error, or invalid/error pipeline response fails
+the trigger job. Its success means CircleCI accepted the pipeline, not that
+the test suite passed; inspect CircleCI's test status separately. Existing
+`TEST_EMAIL` and `TEST_PASSWORD` remain CircleCI project secrets, not GitHub
+secrets for this trigger.
 
 ### Manual CircleCI build
 
 With `run_prod=false` (the default), a pipeline runs only the test job on any
-branch. If automatic push triggers are enabled in CircleCI, pushes run these
-tests too.
+branch. Automated runs should use the scan-gated GitHub Actions workflow above,
+with CircleCI's independent automatic triggers disabled.
 
 To run the production build, select **Trigger Pipeline** in CircleCI, select
-the `prod` branch, and set `run_prod` to `true`. This runs tests followed by
-the production approval and build. Setting `run_prod=true` on another branch
-does not run either workflow.
+the `main` branch, and set `run_prod` to `true`. This runs tests followed by
+production approval, promotion to `prod`, and the build. Setting
+`run_prod=true` on another branch does not run either workflow.
 
 The API can trigger the workflow with the CircleCI v2 pipeline endpoint
 (replace the project slug if the project's VCS integration uses a different
@@ -113,7 +162,7 @@ curl --request POST \
   --url https://circleci.com/api/v2/project/gh/fjuza1/aIPACAPI/pipeline \
   --header "Circle-Token: ${CIRCLECI_TOKEN}" \
   --header 'content-type: application/json' \
-  --data '{"branch":"prod","parameters":{"run_prod":true}}'
+  --data '{"branch":"main","parameters":{"run_prod":true}}'
 ```
 
 The workflow runs the tests first, using `TEST_ENV=ci`, the configured
@@ -123,9 +172,17 @@ results, then select **Approve** on `approve-prod-build` to continue, or
 cancel the workflow. Approval is available whether tests pass or fail; a
 failed test job remains failed and its outcome is visible after approval.
 
-`build-prod` sets `NODE_ENV` and `CONTEXT` to `production` and packages the API
-function from `prod`. It saves the result as a CircleCI artifact. Function
-packaging does not load Netlify context variables. The workflow does not deploy
+After approval, `promote-prod` merges the tested pipeline commit into `prod`
+and pushes it. It fails if that commit is no longer on `main`, the merge
+conflicts, or the push is rejected. Configure a secret `GITHUB_TOKEN` in
+CircleCI with repository contents read and write access; the automatic GitHub
+Actions token is not available in CircleCI. Repository rules must permit this
+token to push to `prod`. If a push races another update, rerun the pipeline.
+
+`build-prod` checks out the exact promoted commit, sets `NODE_ENV` and
+`CONTEXT` to `production`, and packages the API function. It saves the result
+as a CircleCI artifact. Function packaging does not load Netlify context
+variables. The workflow does not deploy
 to production, build a frontend, or package the edge function; no full
 application build command is configured in this repository.
 

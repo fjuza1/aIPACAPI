@@ -13,12 +13,33 @@ export function targetTestPlan(kind, args, env = process.env, files) {
     if (kind !== 'integration' && kind !== 'account-lifecycle' && kind !== 'registration') {
         throw new Error('Expected integration, account-lifecycle, or registration test runner.')
     }
+    const valueOptions = new Set([
+        '--grep', '-g', '--fgrep', '-f', '--require', '-r', '--extension', '--exclude',
+        '--file', '--reporter', '--reporter-option', '--reporter-options', '--timeout', '-t',
+        '--slow', '-s', '--jobs', '-j', '--retries', '--ui', '-u', '--config', '--package',
+        '--compilers', '--watch-files', '--watch-ignore', '--ignore', '--spec'
+    ])
+    let explicitSpecArgs = false
+    for (let index = 0; index < args.length; index += 1) {
+        const arg = args[index]
+        if (arg === '--') {
+            explicitSpecArgs = explicitSpecArgs || args.length > index + 1
+            break
+        }
+        if (arg === '--spec' || arg.startsWith('--spec=')) explicitSpecArgs = true
+        if (valueOptions.has(arg) && !arg.includes('=')) {
+            index += 1
+            continue
+        }
+        if (!arg.startsWith('-')) explicitSpecArgs = true
+    }
+    const defaultSpecArgs = [kind === 'integration' ? 'test-aipac/Aipac-API/integration/**/*.spec.ts' :
+        kind === 'registration' ? 'test-aipac/Aipac-API/registration/**/*.spec.ts' : 'test-aipac/Aipac-API/lifecycle/**/*.spec.ts']
     const testArgs = ['./node_modules/mocha/bin/mocha.js', '--no-config', '--node-option', 'import=tsx',
         '--reporter', './scripts/mocha-reporter.cjs',
         ...(kind === 'integration' ? ['--require', './test-aipac/Aipac-API/support/integration-hooks.ts'] : []),
         '--timeout', '30000',
-        ...(args.length ? args : [kind === 'integration' ? 'test-aipac/Aipac-API/integration/**/*.spec.ts' :
-            kind === 'registration' ? 'test-aipac/Aipac-API/registration/**/*.spec.ts' : 'test-aipac/Aipac-API/lifecycle/**/*.spec.ts'])]
+        ...(explicitSpecArgs ? args : [...args, ...defaultSpecArgs])]
     const childEnv = { ...env, ...settings, MOCHA_REPORT_NAME: kind }
     return { localServer, settings, testArgs, childEnv }
 }
@@ -40,8 +61,8 @@ async function main() {
         .map(quote).join(' ')
     const { result } = concurrently([
         { command: 'npm run serve', name: 'server' },
-        { command, name: 'tests' },
-    ], { killOthersOn: ['failure', 'success'], successCondition: 'first', env: childEnv })
+        { command, name: 'tests', env: childEnv },
+    ], { killOthersOn: ['failure', 'success'], successCondition: 'first' })
     await result
 }
 

@@ -1,14 +1,15 @@
 # aIPACAPI
 
-## npm releases
+## Releases
 
-After the CircleCI tests pass on `main`, the release job finds the pull request
-merged at that commit. Its description selects `bump:major`, `bump:minor`, or
-`bump:patch`; missing tags default to patch. Direct commits without a matching
-merged pull request are skipped. The job updates the npm version, pushes a
-`[skip ci]` release commit and its tag, and optionally publishes the package.
+After tests pass on `main`, CircleCI finds the pull request merged at that
+commit. Its description selects `bump:major`, `bump:minor`, or `bump:patch`;
+missing tags default to patch. Direct commits without a matching merged pull
+request are skipped. The job updates the npm version and pushes a release
+commit and tag. GitHub Actions creates a GitHub Release from the pushed version
+tag using generated release notes.
 
-Configure these in CircleCI:
+Configure these in CircleCI for the release job:
 
 - Give the checkout Git credentials permission to push to `main` and create
   tags. Branch protection must allow the release identity to push.
