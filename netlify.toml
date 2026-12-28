@@ -21,10 +21,6 @@
   autoLaunch = false
   ignorePaths = ["node_modules", ".git", "examples", ".netlify", ".parcel-cache"]
 
-[[edge_functions]]
-  path = "/*"
-  function = "test-access"
-
 # Add this section to route your API calls cleanly
 [[redirects]]
   from = "/api/*"

@@ -1,0 +1,167 @@
+version: 2.1
+
+parameters:
+  run_prod:
+    type: boolean
+    default: false
+
+functions:
+  setup-node: github.com/circleci-functions/setup-node@v0.7.0
+
+jobs:
+  test:
+    docker:
+      - image: cimg/base:current
+    resource_class: medium.gen2
+    environment:
+      TEST_ENV: ci
+      BASE_URL: https://test--aipachub.netlify.app/
+    steps:
+      - checkout
+      - setup-node:
+          with:
+            node-version: "26.15"
+      - setup-node/install-packages
+      - run:
+          name: Require CircleCI BASE_URL
+          command: |
+            if [ -z "${BASE_URL:-}" ]; then
+              echo "ERROR: Set BASE_URL in the CircleCI project environment variables or an attached context."
+              exit 1
+            fi
+      - run:
+          command: |
+            node -e "require('node:fs').mkdirSync('test-results')"
+      - run:
+          name: Run test suites
+          command: |
+            status=0
+            npm run ci || status=1
+            npm run test:typecheck || status=1
+            circleci testsuite run "CSP tests" || status=1
+            circleci testsuite run "serve tests" || status=1
+            circleci testsuite run "environment tests" || status=1
+            circleci testsuite run "API integration tests" || status=1
+            exit "$status"
+      - store_test_results:
+          path: test-results
+      - store_artifacts:
+          path: test-reports
+
+  promote-prod:
+    docker:
+      - image: cimg/base:current
+    resource_class: medium.gen2
+    steps:
+      - checkout
+      - run:
+          name: Merge the tested main commit into prod
+          command: |
+            set +x
+            set -euo pipefail
+
+            if [ -z "${GITHUB_TOKEN:-}" ]; then
+              echo "ERROR: Set GITHUB_TOKEN in CircleCI to a token with repository contents write access."
+              exit 1
+            fi
+
+            git config user.name "circleci"
+            git config user.email "circleci@users.noreply.github.com"
+            git config credential.helper ""
+            git remote set-url origin "https://github.com/fjuza1/aIPACAPI.git"
+
+            GIT_ASKPASS=$(mktemp)
+            export GIT_ASKPASS
+            export GIT_TERMINAL_PROMPT=0
+            trap 'rm -f "$GIT_ASKPASS"' EXIT
+            printf '%s\n' \
+              '#!/bin/sh' \
+              'case "$1" in' \
+              '  *Username*) printf "%s\n" "x-access-token" ;;' \
+              '  *Password*) printf "%s\n" "$GITHUB_TOKEN" ;;' \
+              '  *) exit 1 ;;' \
+              'esac' > "$GIT_ASKPASS"
+            chmod 700 "$GIT_ASKPASS"
+
+            git fetch origin \
+              "refs/heads/main:refs/remotes/origin/main" \
+              "refs/heads/prod:refs/remotes/origin/prod"
+            if ! git merge-base --is-ancestor "$CIRCLE_SHA1" origin/main; then
+              echo "ERROR: The tested commit $CIRCLE_SHA1 is no longer on main."
+              exit 1
+            fi
+
+            if ! git merge-base --is-ancestor origin/prod "$CIRCLE_SHA1"; then
+              echo "ERROR: prod contains changes absent from the tested commit."
+              exit 1
+            fi
+            git checkout -B prod origin/prod
+            git merge --ff-only "$CIRCLE_SHA1"
+            promoted_sha=$(git rev-parse HEAD)
+            git push origin HEAD:refs/heads/prod
+
+            git fetch origin "refs/heads/prod:refs/remotes/origin/prod"
+            if ! git merge-base --is-ancestor "$promoted_sha" origin/prod; then
+              echo "ERROR: Remote prod does not contain promoted commit $promoted_sha."
+              exit 1
+            fi
+            mkdir -p /tmp/aipac-prod-promotion
+            printf '%s\n' "$promoted_sha" > /tmp/aipac-prod-promotion/commit
+      - persist_to_workspace:
+          root: /tmp/aipac-prod-promotion
+          paths:
+            - commit
+
+  build-prod:
+    docker:
+      - image: cimg/base:current
+    resource_class: medium.gen2
+    steps:
+      - checkout
+      - attach_workspace:
+          at: /tmp/aipac-prod-promotion
+      - run:
+          name: Check out the promoted production commit
+          command: |
+            set -euo pipefail
+            promoted_sha=$(cat /tmp/aipac-prod-promotion/commit)
+            git fetch origin "refs/heads/prod:refs/remotes/origin/prod"
+            if ! git merge-base --is-ancestor "$promoted_sha" origin/prod; then
+              echo "ERROR: Remote prod no longer contains promoted commit $promoted_sha."
+              exit 1
+            fi
+            git checkout --detach "$promoted_sha"
+      - setup-node:
+          with:
+            node-version: "26.15"
+      - setup-node/install-packages
+      - run:
+          name: Package the production API function
+          command: NODE_ENV=production CONTEXT=production npx --no-install netlify functions:build --src api --functions function-build
+      - store_artifacts:
+          path: function-build
+
+workflows:
+  tests-only:
+    when:
+      not: << pipeline.parameters.run_prod >>
+    jobs:
+      - test
+
+  prod:
+    when:
+      and:
+        - << pipeline.parameters.run_prod >>
+        - equal: [main, << pipeline.git.branch >>]
+    jobs:
+      - test
+      - approve-prod-build:
+          type: approval
+          requires:
+            - test: [success, failed]
+      - promote-prod:
+          requires:
+            - approve-prod-build
+      - build-prod:
+          requires:
+            - promote-prod

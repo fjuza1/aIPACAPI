@@ -21,29 +21,123 @@ Do not build a custom users service, API gateway, new containers, message queues
 
 ### Authentication tests
 
-`npm run test:unit` keeps service tests offline with mock identities. Run
-`npm run test:api:integration` against a running backend to verify real login and
-cookie-authenticated session validation. Start the local backend separately with
-`npm run serve`, or set `BASE_URL` to the remote test deployment.
+`npm run test:unit` runs the offline Mocha service tests. The tagged commands
+such as `npm run test:unit:smoke` select Mocha tests by tag.
+`npm test` and `npm run test:api:integration` run the Mocha API integration
+tests. The `ci:smoke`, `ci:happy`, `ci:functional`, `ci:regression`, and
+`ci:security` scripts run the corresponding tagged offline unit tests; they do
+not run integration tests. The integration commands start the backend only when
+`BASE_URL` is `http://localhost:4000` (with or without a trailing slash),
+regardless of test mode. Other targets do not start a local server. These API
+tests are not browser E2E tests.
+Each API integration test logs in before it runs using the configured test
+account.
+
+Mocha commands write JUnit XML to `test-results/` and an HTML report to
+`test-reports/`. CircleCI collects the XML as test results and saves the HTML
+as an artifact, including when tests fail. The HTML report blocks external
+scripts; its interactive charts are unavailable.
+
+`npm run test:api:registration` uses `TEST_EMAIL` and `TEST_PASSWORD` to
+register a dedicated disposable test account. If login succeeds, it deletes
+that account using the login's HttpOnly session cookie before registering it
+again. A rejected login is inconclusive, so
+the test attempts registration without deleting; an existing account with an
+incorrect password causes registration to fail. This destructive command is
+not part of the default or CircleCI suites. **Account deletion is irreversible**,
+and local development can use a shared Identity service; confirm the target
+service and account before running it. If registration requires email
+confirmation, repeat runs can fail until the account is confirmed and can log in.
+
+For a dedicated disposable account only, `npm run test:api:account-lifecycle`
+logs in, checks its email, deletes it by ID, registers it again, and attempts to
+log in. It is not part of the default or CircleCI suites. Configure
+`TEST_FIXTURE_EMAIL`, `TEST_FIXTURE_PASSWORD`, `TEST_FIXTURE_USER_ID`, and
+`TEST_ALLOW_FIXTURE_DELETION=true` in the same local or CI environment used by
+the other tests. The fixture email must differ from `TEST_EMAIL`. Deletion is
+irreversible: local Netlify Dev may use a shared Identity service, so confirm
+the target service and account first. Registration can require email
+confirmation; in that case the final login fails until confirmed. The new
+account has a new ID, which must be configured before another run.
 
 `npm run serve` uses the installed Netlify CLI directly, in offline mode with
 mock geolocation, to avoid CLI network lookups during local startup. Netlify starts
 Vite directly on port 5173 instead of invoking `npm run start`, avoiding nested
-npm and shell processes. Vite hot reloading remains enabled. `npm run ci` and
-`npm run e2e` use the same command. Netlify's esbuild and Deno workers are still
+npm and shell processes. Vite hot reloading remains enabled. Netlify's esbuild and Deno workers are still
 required for functions and edge functions.
 Provide required backend environment variables locally: offline mode does not
 fetch them from Netlify, and backend calls to external services still require
 network access. Use `npx netlify dev` when connected Netlify CLI features are
 needed; `npm run live` also remains connected.
 
-API integration tests share Cypress's `test-aipac/cypress.env.json` settings:
-`TEST_USER_EMAIL`, `TEST_USER_PASSWORD`, `BASE_URL` (or `baseUrl`), and
-`TEST_ACCESS_TOKEN` for protected Test/Stage deployments. Process environment
-values override the local file; `CYPRESS_`-prefixed values take precedence over
-unprefixed values of the same name. Never commit credentials. The API login helper
-exchanges the deployment access token when needed, posts credentials to the same
-backend login endpoint as Cypress, and reuses its HttpOnly `nf_jwt` cookie.
+Test mode defaults to local. Put `TEST_EMAIL`, `TEST_PASSWORD`, and optionally
+`BASE_URL` in the gitignored `test-aipac/.env`. Those values override process
+values in local mode. If `BASE_URL` is unset, it defaults to
+`http://localhost:4000`. Legacy `test-aipac/cypress.env.json`,
+`TEST_USER_EMAIL`/`TEST_USER_PASSWORD`, `baseUrl`, and their `CYPRESS_`
+aliases remain supported; `.env` takes precedence over the JSON file. Use
+Set `TEST_ENV=ci` to use process environment variables without reading local
+test environment files, even when running locally. `CI=true` or `CIRCLECI=true`
+also selects this mode. For example, in PowerShell:
+
+```powershell
+$env:TEST_ENV = 'ci'
+$env:BASE_URL = 'https://test--aipachub.netlify.app/'
+$env:TEST_EMAIL = '<test account email>'
+$env:TEST_PASSWORD = '<test account password>'
+npm run test:api:integration
+```
+
+In CircleCI, set `BASE_URL` to the test deployment URL in the project environment
+variables (or an attached context). The job uses only this configured value,
+without a hard-coded URL or Netlify deployment lookup, and fails if it is unset
+or empty. Set `TEST_EMAIL` and `TEST_PASSWORD` as secret project environment
+variables (or attach a context containing them to the workflow job). Never commit credentials.
+The integration suite contacts the live test deployment.
+
+### Manual CircleCI build
+
+With `run_prod=false` (the default), a pipeline runs only the test job on any
+branch. If automatic push triggers are enabled in CircleCI, pushes run these
+tests too.
+
+To run the production build, select **Trigger Pipeline** in CircleCI, select
+the `main` branch, and set `run_prod` to `true`. This runs tests followed by
+production approval, promotion to `prod`, and the build. Setting
+`run_prod=true` on another branch does not run either workflow.
+
+The API can trigger the workflow with the CircleCI v2 pipeline endpoint
+(replace the project slug if the project's VCS integration uses a different
+slug):
+
+```sh
+curl --request POST \
+  --url https://circleci.com/api/v2/project/gh/fjuza1/aIPACAPI/pipeline \
+  --header "Circle-Token: ${CIRCLECI_TOKEN}" \
+  --header 'content-type: application/json' \
+  --data '{"branch":"main","parameters":{"run_prod":true}}'
+```
+
+The workflow runs the tests first, using `TEST_ENV=ci`, the configured
+test deployment `BASE_URL`, and the CircleCI project's `TEST_EMAIL` and
+`TEST_PASSWORD` secrets. After the tests finish, inspect the job and its test
+results, then select **Approve** on `approve-prod-build` to continue, or
+cancel the workflow. Approval is available whether tests pass or fail; a
+failed test job remains failed and its outcome is visible after approval.
+
+After approval, `promote-prod` merges the tested pipeline commit into `prod`
+and pushes it. It fails if that commit is no longer on `main`, the merge
+conflicts, or the push is rejected. Configure a secret `GITHUB_TOKEN` in
+CircleCI with repository contents read and write access; the automatic GitHub
+Actions token is not available in CircleCI. Repository rules must permit this
+token to push to `prod`. If a push races another update, rerun the pipeline.
+
+`build-prod` checks out the exact promoted commit, sets `NODE_ENV` and
+`CONTEXT` to `production`, and packages the API function. It saves the result
+as a CircleCI artifact. Function packaging does not load Netlify context
+variables. The workflow does not deploy
+to production or build a frontend; no full
+application build command is configured in this repository.
 
 This month's implementation scope is **skills and projects only**. Journey and certification schemas remain the future target, but their backend and UI work is deferred.
 
