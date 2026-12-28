@@ -49,8 +49,7 @@ pm.test('Status code is 200', function () {
 
 // Check that the response has a property 'success' set to true
 pm.test('Response has success property set to true', function () {
-  pm.expect(responseJson).to.have.property('success', true);
-});
+  pm.expect(responseBodyJson).to.have.property('success', true);
 
 // Check that the response time is less than 1000ms
 pm.test('Response time is less than 1000ms', function () {
