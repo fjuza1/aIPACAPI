@@ -47,6 +47,8 @@ jobs:
       - store_test_results:
           path: test-results
       - store_artifacts:
+          path: test-results
+      - store_artifacts:
           path: test-reports
 
   promote-prod:
@@ -179,6 +181,22 @@ jobs:
             export NPM_ID_TOKEN
             npm publish --registry=https://registry.npmjs.org/ --access public
 
+  create_release:
+    docker:
+      - image: cimg/base:current
+    resource_class: medium.gen2
+    steps:
+      - checkout
+      - setup-node:
+          with:
+            node-version: "26.15"
+      - run:
+          name: Fetch release tags
+          command: git fetch --force --tags origin
+      - run:
+          name: Create draft GitHub Release
+          command: node scripts/create-release.mjs
+
 workflows:
   tests-only:
     when:
@@ -209,3 +227,7 @@ workflows:
       - publish:
           requires:
             - build-prod
+      - create_release:
+          context: prod-promotion
+          requires:
+            - publish
