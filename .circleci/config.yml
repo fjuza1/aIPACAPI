@@ -292,47 +292,81 @@ jobs:
             npm publish --registry=https://registry.npmjs.org/ --access public
 
 workflows:
-  tests-only:
-    when:
+  test-smoke:
+    when: &test-workflow-condition
       not: << pipeline.parameters.run_prod >>
     jobs:
       - test-smoke:
-          filters:
-            tags: &release-tag-filter
+          filters: &test-filters
+            tags:
               only: /^v[0-9]+\.[0-9]+\.[0-9]+$/
+
+  test-regression:
+    when: *test-workflow-condition
+    jobs:
       - test-regression:
-          filters:
-            tags: *release-tag-filter
+          filters: *test-filters
+
+  test-security:
+    when: *test-workflow-condition
+    jobs:
       - test-security:
-          filters:
-            tags: *release-tag-filter
+          filters: *test-filters
+
+  test-happy:
+    when: *test-workflow-condition
+    jobs:
       - test-happy:
-          filters:
-            tags: *release-tag-filter
+          filters: *test-filters
+
+  test-functional:
+    when: *test-workflow-condition
+    jobs:
       - test-functional:
-          filters:
-            tags: *release-tag-filter
+          filters: *test-filters
+
+  test-typecheck:
+    when: *test-workflow-condition
+    jobs:
       - test-typecheck:
-          filters:
-            tags: *release-tag-filter
+          filters: *test-filters
+
+  test-release:
+    when: *test-workflow-condition
+    jobs:
       - test-release:
-          filters:
-            tags: *release-tag-filter
+          filters: *test-filters
+
+  test-csp:
+    when: *test-workflow-condition
+    jobs:
       - test-csp:
-          filters:
-            tags: *release-tag-filter
+          filters: *test-filters
+
+  test-serve:
+    when: *test-workflow-condition
+    jobs:
       - test-serve:
-          filters:
-            tags: *release-tag-filter
+          filters: *test-filters
+
+  test-environment:
+    when: *test-workflow-condition
+    jobs:
       - test-environment:
-          filters:
-            tags: *release-tag-filter
+          filters: *test-filters
+
+  test-api-integration:
+    when: *test-workflow-condition
+    jobs:
       - test-api-integration:
-          filters:
-            tags: *release-tag-filter
+          filters: *test-filters
+
+  test-build:
+    when: *test-workflow-condition
+    jobs:
       - test-build:
-          filters:
-            tags: *release-tag-filter
+          filters: *test-filters
+
   prod:
     when:
       and:
