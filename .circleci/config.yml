@@ -32,14 +32,32 @@ jobs:
           command: |
             node -e "require('node:fs').mkdirSync('test-results')"
       - run:
-          name: Run tagged unit tests and test suites
+          name: smoke
+          command: MOCHA_REPORT_NAME=smoke npm run ci:smoke
+      - run:
+          name: regression
+          when: always
+          command: '[ ! -d test-results ] || MOCHA_REPORT_NAME=regression npm run ci:regression'
+      - run:
+          name: security
+          when: always
+          command: '[ ! -d test-results ] || MOCHA_REPORT_NAME=security npm run ci:security'
+      - run:
+          name: happy
+          when: always
+          command: '[ ! -d test-results ] || MOCHA_REPORT_NAME=happy npm run ci:happy'
+      - run:
+          name: functional
+          when: always
+          command: '[ ! -d test-results ] || MOCHA_REPORT_NAME=functional npm run ci:functional'
+      - run:
+          name: Run remaining test suites
+          when: always
           command: |
+            if [ ! -d test-results ]; then
+              exit 0
+            fi
             status=0
-            npm run ci:smoke || status=1
-            npm run ci:happy || status=1
-            npm run ci:functional || status=1
-            npm run ci:regression || status=1
-            npm run ci:security || status=1
             npm run test:typecheck || status=1
             npm run test:release || status=1
             circleci testsuite run "CSP tests" || status=1
