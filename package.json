@@ -30,6 +30,7 @@
         "test:unit:regression": "npm run test:unit -- --grep @regression",
         "test:unit:security": "npm run test:unit -- --grep @security",
         "test": "node scripts/run-target-tests.mjs integration",
+        "ci": "npm run test:unit",
         "ci:smoke": "npm run test:unit -- --grep @smoke",
         "ci:happy": "npm run test:unit -- --grep @happy",
         "ci:functional": "npm run test:unit -- --grep @functional",
