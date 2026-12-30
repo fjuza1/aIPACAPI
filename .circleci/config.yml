@@ -41,7 +41,7 @@ commands:
           path: test-reports
 
 jobs:
-  test-smoke:
+  smoke:
     executor: test-runner
     resource_class: medium.gen2
     steps:
@@ -51,7 +51,7 @@ jobs:
           command: MOCHA_REPORT_NAME=smoke npm run ci:smoke
       - store-test-results
 
-  test-regression:
+  regression:
     executor: test-runner
     resource_class: medium.gen2
     steps:
@@ -61,7 +61,7 @@ jobs:
           command: MOCHA_REPORT_NAME=regression npm run ci:regression
       - store-test-results
 
-  test-security:
+  security:
     executor: test-runner
     resource_class: medium.gen2
     steps:
@@ -71,7 +71,7 @@ jobs:
           command: MOCHA_REPORT_NAME=security npm run ci:security
       - store-test-results
 
-  test-happy:
+  happy:
     executor: test-runner
     resource_class: medium.gen2
     steps:
@@ -81,7 +81,7 @@ jobs:
           command: MOCHA_REPORT_NAME=happy npm run ci:happy
       - store-test-results
 
-  test-functional:
+  functional:
     executor: test-runner
     resource_class: medium.gen2
     steps:
@@ -91,7 +91,7 @@ jobs:
           command: MOCHA_REPORT_NAME=functional npm run ci:functional
       - store-test-results
 
-  test-typecheck:
+  typecheck:
     executor: test-runner
     resource_class: medium.gen2
     steps:
@@ -101,7 +101,7 @@ jobs:
           command: npm run test:typecheck
       - store-test-results
 
-  test-release:
+  release:
     executor: test-runner
     resource_class: medium.gen2
     steps:
@@ -111,7 +111,7 @@ jobs:
           command: npm run test:release
       - store-test-results
 
-  test-csp:
+  csp:
     executor: test-runner
     resource_class: medium.gen2
     steps:
@@ -121,7 +121,7 @@ jobs:
           command: circleci testsuite run "CSP tests"
       - store-test-results
 
-  test-serve:
+  serve:
     executor: test-runner
     resource_class: medium.gen2
     steps:
@@ -131,7 +131,7 @@ jobs:
           command: circleci testsuite run "serve tests"
       - store-test-results
 
-  test-environment:
+  environment:
     executor: test-runner
     resource_class: medium.gen2
     steps:
@@ -141,7 +141,7 @@ jobs:
           command: circleci testsuite run "environment tests"
       - store-test-results
 
-  test-api-integration:
+  api-integration:
     executor: test-runner
     resource_class: medium.gen2
     steps:
@@ -151,7 +151,7 @@ jobs:
           command: circleci testsuite run "API integration tests"
       - store-test-results
 
-  test-build:
+  build:
     executor: test-runner
     resource_class: medium.gen2
     steps:
@@ -292,79 +292,35 @@ jobs:
             npm publish --registry=https://registry.npmjs.org/ --access public
 
 workflows:
-  test-smoke:
-    when: &test-workflow-condition
+  tests:
+    when:
       not: << pipeline.parameters.run_prod >>
     jobs:
-      - test-smoke:
+      - smoke:
           filters: &test-filters
             tags:
               only: /^v[0-9]+\.[0-9]+\.[0-9]+$/
-
-  test-regression:
-    when: *test-workflow-condition
-    jobs:
-      - test-regression:
+      - regression:
           filters: *test-filters
-
-  test-security:
-    when: *test-workflow-condition
-    jobs:
-      - test-security:
+      - security:
           filters: *test-filters
-
-  test-happy:
-    when: *test-workflow-condition
-    jobs:
-      - test-happy:
+      - happy:
           filters: *test-filters
-
-  test-functional:
-    when: *test-workflow-condition
-    jobs:
-      - test-functional:
+      - functional:
           filters: *test-filters
-
-  test-typecheck:
-    when: *test-workflow-condition
-    jobs:
-      - test-typecheck:
+      - typecheck:
           filters: *test-filters
-
-  test-release:
-    when: *test-workflow-condition
-    jobs:
-      - test-release:
+      - release:
           filters: *test-filters
-
-  test-csp:
-    when: *test-workflow-condition
-    jobs:
-      - test-csp:
+      - csp:
           filters: *test-filters
-
-  test-serve:
-    when: *test-workflow-condition
-    jobs:
-      - test-serve:
+      - serve:
           filters: *test-filters
-
-  test-environment:
-    when: *test-workflow-condition
-    jobs:
-      - test-environment:
+      - environment:
           filters: *test-filters
-
-  test-api-integration:
-    when: *test-workflow-condition
-    jobs:
-      - test-api-integration:
+      - api-integration:
           filters: *test-filters
-
-  test-build:
-    when: *test-workflow-condition
-    jobs:
-      - test-build:
+      - build:
           filters: *test-filters
 
   prod:
@@ -373,33 +329,33 @@ workflows:
         - << pipeline.parameters.run_prod >>
         - equal: [main, << pipeline.git.branch >>]
     jobs:
-      - test-smoke
-      - test-regression
-      - test-security
-      - test-happy
-      - test-functional
-      - test-typecheck
-      - test-release
-      - test-csp
-      - test-serve
-      - test-environment
-      - test-api-integration
-      - test-build
+      - smoke
+      - regression
+      - security
+      - happy
+      - functional
+      - typecheck
+      - release
+      - csp
+      - serve
+      - environment
+      - api-integration
+      - build
       - approve-prod-build:
           type: approval
           requires:
-            - test-smoke: [success, failed]
-            - test-regression: [success, failed]
-            - test-security: [success, failed]
-            - test-happy: [success, failed]
-            - test-functional: [success, failed]
-            - test-typecheck: [success, failed]
-            - test-release: [success, failed]
-            - test-csp: [success, failed]
-            - test-serve: [success, failed]
-            - test-environment: [success, failed]
-            - test-api-integration: [success, failed]
-            - test-build: [success, failed]
+            - smoke: [success, failed]
+            - regression: [success, failed]
+            - security: [success, failed]
+            - happy: [success, failed]
+            - functional: [success, failed]
+            - typecheck: [success, failed]
+            - release: [success, failed]
+            - csp: [success, failed]
+            - serve: [success, failed]
+            - environment: [success, failed]
+            - api-integration: [success, failed]
+            - build: [success, failed]
       - promote-prod:
           context: prod-promotion
           requires:
