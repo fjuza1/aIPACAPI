@@ -151,7 +151,12 @@ async function getCircleArtifacts(circleToken, workflowId) {
 
   if (artifacts.length === 0) throw new Error('No JUnit test report artifacts were found.')
   const reports = await Promise.all(artifacts.map(async artifact => {
-    const response = await fetch(artifact.url, { headers })
+    const url = new URL(artifact.url)
+    if (url.protocol !== 'https:' ||
+      (url.hostname !== 'circleci.com' && !url.hostname.endsWith('.circle-artifacts.com'))) {
+      throw new Error(`Unexpected CircleCI artifact URL for ${artifact.path}.`)
+    }
+    const response = await fetch(url)
     if (!response.ok) throw new Error(`Could not download CircleCI test report ${artifact.path}: ${response.status}.`)
     return response.text()
   }))
