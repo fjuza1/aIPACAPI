@@ -22,7 +22,8 @@ commands:
       - setup-node:
           with:
             node-version: "26.15"
-      - run: npm ci
+      - attach_workspace:
+          at: .
       - run:
           name: Require CircleCI BASE_URL
           command: |
@@ -41,6 +42,20 @@ commands:
           path: test-reports
 
 jobs:
+  install-test-dependencies:
+    executor: test-runner
+    resource_class: medium.gen2
+    steps:
+      - checkout
+      - setup-node:
+          with:
+            node-version: "26.15"
+      - run: npm ci
+      - persist_to_workspace:
+          root: .
+          paths:
+            - node_modules
+
   smoke:
     executor: test-runner
     resource_class: medium.gen2
@@ -296,32 +311,47 @@ workflows:
     when:
       not: << pipeline.parameters.run_prod >>
     jobs:
-      - smoke:
+      - install-test-dependencies:
           filters: &test-filters
             tags:
               only: /^v[0-9]+\.[0-9]+\.[0-9]+$/
+      - smoke:
+          filters: *test-filters
+          requires: &test-dependencies
+            - install-test-dependencies
       - regression:
           filters: *test-filters
+          requires: *test-dependencies
       - security:
           filters: *test-filters
+          requires: *test-dependencies
       - happy:
           filters: *test-filters
+          requires: *test-dependencies
       - functional:
           filters: *test-filters
+          requires: *test-dependencies
       - typecheck:
           filters: *test-filters
+          requires: *test-dependencies
       - release:
           filters: *test-filters
+          requires: *test-dependencies
       - csp:
           filters: *test-filters
+          requires: *test-dependencies
       - serve:
           filters: *test-filters
+          requires: *test-dependencies
       - environment:
           filters: *test-filters
+          requires: *test-dependencies
       - api-integration:
           filters: *test-filters
+          requires: *test-dependencies
       - build:
           filters: *test-filters
+          requires: *test-dependencies
 
   prod:
     when:
@@ -329,18 +359,31 @@ workflows:
         - << pipeline.parameters.run_prod >>
         - equal: [main, << pipeline.git.branch >>]
     jobs:
-      - smoke
-      - regression
-      - security
-      - happy
-      - functional
-      - typecheck
-      - release
-      - csp
-      - serve
-      - environment
-      - api-integration
-      - build
+      - install-test-dependencies
+      - smoke:
+          requires: *test-dependencies
+      - regression:
+          requires: *test-dependencies
+      - security:
+          requires: *test-dependencies
+      - happy:
+          requires: *test-dependencies
+      - functional:
+          requires: *test-dependencies
+      - typecheck:
+          requires: *test-dependencies
+      - release:
+          requires: *test-dependencies
+      - csp:
+          requires: *test-dependencies
+      - serve:
+          requires: *test-dependencies
+      - environment:
+          requires: *test-dependencies
+      - api-integration:
+          requires: *test-dependencies
+      - build:
+          requires: *test-dependencies
       - approve-prod-build:
           type: approval
           requires:
