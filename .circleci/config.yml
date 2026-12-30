@@ -32,10 +32,14 @@ jobs:
           command: |
             node -e "require('node:fs').mkdirSync('test-results')"
       - run:
-          name: Run test suites
+          name: Run tagged unit tests and test suites
           command: |
             status=0
-            npm run ci || status=1
+            npm run ci:smoke || status=1
+            npm run ci:happy || status=1
+            npm run ci:functional || status=1
+            npm run ci:regression || status=1
+            npm run ci:security || status=1
             npm run test:typecheck || status=1
             npm run test:release || status=1
             circleci testsuite run "CSP tests" || status=1
