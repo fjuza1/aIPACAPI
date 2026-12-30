@@ -8,13 +8,15 @@ parameters:
 functions:
   setup-node: github.com/circleci-functions/setup-node@v0.7.0
 
-jobs:
-  test:
+executors:
+  test-runner:
     docker:
       - image: cimg/base:current
-    resource_class: medium.gen2
     environment:
       TEST_ENV: ci
+
+commands:
+  prepare-test-environment:
     steps:
       - checkout
       - setup-node:
@@ -31,45 +33,133 @@ jobs:
       - run:
           command: |
             node -e "require('node:fs').mkdirSync('test-results')"
-      - run:
-          name: smoke
-          command: MOCHA_REPORT_NAME=smoke npm run ci:smoke
-      - run:
-          name: regression
-          when: always
-          command: '[ ! -d test-results ] || MOCHA_REPORT_NAME=regression npm run ci:regression'
-      - run:
-          name: security
-          when: always
-          command: '[ ! -d test-results ] || MOCHA_REPORT_NAME=security npm run ci:security'
-      - run:
-          name: happy
-          when: always
-          command: '[ ! -d test-results ] || MOCHA_REPORT_NAME=happy npm run ci:happy'
-      - run:
-          name: functional
-          when: always
-          command: '[ ! -d test-results ] || MOCHA_REPORT_NAME=functional npm run ci:functional'
-      - run:
-          name: Run remaining test suites
-          when: always
-          command: |
-            if [ ! -d test-results ]; then
-              exit 0
-            fi
-            status=0
-            npm run test:typecheck || status=1
-            npm run test:release || status=1
-            circleci testsuite run "CSP tests" || status=1
-            circleci testsuite run "serve tests" || status=1
-            circleci testsuite run "environment tests" || status=1
-            circleci testsuite run "API integration tests" || status=1
-            npm run build --if-present || status=1
-            exit "$status"
+  store-test-results:
+    steps:
       - store_test_results:
           path: test-results
       - store_artifacts:
           path: test-reports
+
+jobs:
+  test-smoke:
+    executor: test-runner
+    resource_class: medium.gen2
+    steps:
+      - prepare-test-environment
+      - run:
+          name: smoke
+          command: MOCHA_REPORT_NAME=smoke npm run ci:smoke
+      - store-test-results
+
+  test-regression:
+    executor: test-runner
+    resource_class: medium.gen2
+    steps:
+      - prepare-test-environment
+      - run:
+          name: regression
+          command: MOCHA_REPORT_NAME=regression npm run ci:regression
+      - store-test-results
+
+  test-security:
+    executor: test-runner
+    resource_class: medium.gen2
+    steps:
+      - prepare-test-environment
+      - run:
+          name: security
+          command: MOCHA_REPORT_NAME=security npm run ci:security
+      - store-test-results
+
+  test-happy:
+    executor: test-runner
+    resource_class: medium.gen2
+    steps:
+      - prepare-test-environment
+      - run:
+          name: happy
+          command: MOCHA_REPORT_NAME=happy npm run ci:happy
+      - store-test-results
+
+  test-functional:
+    executor: test-runner
+    resource_class: medium.gen2
+    steps:
+      - prepare-test-environment
+      - run:
+          name: functional
+          command: MOCHA_REPORT_NAME=functional npm run ci:functional
+      - store-test-results
+
+  test-typecheck:
+    executor: test-runner
+    resource_class: medium.gen2
+    steps:
+      - prepare-test-environment
+      - run:
+          name: TypeScript typecheck
+          command: npm run test:typecheck
+      - store-test-results
+
+  test-release:
+    executor: test-runner
+    resource_class: medium.gen2
+    steps:
+      - prepare-test-environment
+      - run:
+          name: Release tests
+          command: npm run test:release
+      - store-test-results
+
+  test-csp:
+    executor: test-runner
+    resource_class: medium.gen2
+    steps:
+      - prepare-test-environment
+      - run:
+          name: CSP tests
+          command: circleci testsuite run "CSP tests"
+      - store-test-results
+
+  test-serve:
+    executor: test-runner
+    resource_class: medium.gen2
+    steps:
+      - prepare-test-environment
+      - run:
+          name: serve tests
+          command: circleci testsuite run "serve tests"
+      - store-test-results
+
+  test-environment:
+    executor: test-runner
+    resource_class: medium.gen2
+    steps:
+      - prepare-test-environment
+      - run:
+          name: environment tests
+          command: circleci testsuite run "environment tests"
+      - store-test-results
+
+  test-api-integration:
+    executor: test-runner
+    resource_class: medium.gen2
+    steps:
+      - prepare-test-environment
+      - run:
+          name: API integration tests
+          command: circleci testsuite run "API integration tests"
+      - store-test-results
+
+  test-build:
+    executor: test-runner
+    resource_class: medium.gen2
+    steps:
+      - prepare-test-environment
+      - run:
+          name: Build
+          command: npm run build --if-present
+      - store-test-results
 
   promote-prod:
     docker:
@@ -206,21 +296,76 @@ workflows:
     when:
       not: << pipeline.parameters.run_prod >>
     jobs:
-      - test:
+      - test-smoke:
           filters:
-            tags:
+            tags: &release-tag-filter
               only: /^v[0-9]+\.[0-9]+\.[0-9]+$/
+      - test-regression:
+          filters:
+            tags: *release-tag-filter
+      - test-security:
+          filters:
+            tags: *release-tag-filter
+      - test-happy:
+          filters:
+            tags: *release-tag-filter
+      - test-functional:
+          filters:
+            tags: *release-tag-filter
+      - test-typecheck:
+          filters:
+            tags: *release-tag-filter
+      - test-release:
+          filters:
+            tags: *release-tag-filter
+      - test-csp:
+          filters:
+            tags: *release-tag-filter
+      - test-serve:
+          filters:
+            tags: *release-tag-filter
+      - test-environment:
+          filters:
+            tags: *release-tag-filter
+      - test-api-integration:
+          filters:
+            tags: *release-tag-filter
+      - test-build:
+          filters:
+            tags: *release-tag-filter
   prod:
     when:
       and:
         - << pipeline.parameters.run_prod >>
         - equal: [main, << pipeline.git.branch >>]
     jobs:
-      - test
+      - test-smoke
+      - test-regression
+      - test-security
+      - test-happy
+      - test-functional
+      - test-typecheck
+      - test-release
+      - test-csp
+      - test-serve
+      - test-environment
+      - test-api-integration
+      - test-build
       - approve-prod-build:
           type: approval
           requires:
-            - test: [success, failed]
+            - test-smoke: [success, failed]
+            - test-regression: [success, failed]
+            - test-security: [success, failed]
+            - test-happy: [success, failed]
+            - test-functional: [success, failed]
+            - test-typecheck: [success, failed]
+            - test-release: [success, failed]
+            - test-csp: [success, failed]
+            - test-serve: [success, failed]
+            - test-environment: [success, failed]
+            - test-api-integration: [success, failed]
+            - test-build: [success, failed]
       - promote-prod:
           context: prod-promotion
           requires:
