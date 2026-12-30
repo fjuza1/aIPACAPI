@@ -192,6 +192,17 @@ variables. The workflow does not deploy
 to production, build a frontend, or package the edge function; no full
 application build command is configured in this repository.
 
+After `publish` succeeds, `create_release` downloads the test job's JUnit XML
+artifacts, groups results by each test's tags, lists failures, and creates or
+updates a **draft** GitHub Release. It includes non-test commits since the
+previous `v*` tag and open Dependabot alerts ordered by severity. Configure
+`CIRCLE_TOKEN` in the restricted `prod-promotion` context with permission to
+read this project's CircleCI workflow jobs and artifacts. `GITHUB_TOKEN` in
+that context needs repository Contents read/write access and Dependabot alerts
+read access. If its Dependabot request returns 403, configure the optional
+`DEPENDABOT_TOKEN` with Dependabot alerts read access. The release job never
+publishes a release.
+
 This month's implementation scope is **skills and projects only**. Journey and certification schemas remain the future target, but their backend and UI work is deferred.
 
 ## Existing Collections
