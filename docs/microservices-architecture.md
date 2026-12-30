@@ -137,8 +137,8 @@ The API selects the branch's current tip, not an immutable scanned SHA; if the
 branch advances during the scan, it must be rescanned before manually relying
 on that pipeline as validation of a particular revision.
 
-The request explicitly sets `run_prod=false`, preserving the tests-only
-workflow. A missing token, HTTP error, or invalid/error pipeline response fails
+The request explicitly sets `run_prod=false`, starting the `tests` workflow.
+A missing token, HTTP error, or invalid/error pipeline response fails
 the trigger job. Its success means CircleCI accepted the pipeline, not that
 the test suite passed; inspect CircleCI's test status separately. Existing
 `TEST_EMAIL` and `TEST_PASSWORD` remain CircleCI project secrets, not GitHub
@@ -146,14 +146,19 @@ secrets for this trigger.
 
 ### Manual CircleCI build
 
-With `run_prod=false` (the default), a pipeline runs only the test job on any
-branch. Automated runs should use the scan-gated GitHub Actions workflow above,
-with CircleCI's independent automatic triggers disabled.
+With `run_prod=false` (the default), a pipeline runs the test jobs in the
+`tests` workflow on any branch. The `install-test-dependencies` job runs
+`npm ci` once and shares `node_modules` through the workflow workspace. After
+it succeeds, the test jobs can run concurrently, subject to CircleCI's
+available concurrency. Automated runs should use the scan-gated GitHub Actions
+workflow above, with CircleCI's independent automatic triggers disabled.
 
 To run the production build, select **Trigger Pipeline** in CircleCI, select
-the `main` branch, and set `run_prod` to `true`. This runs tests followed by
-production approval, promotion to `prod`, and the build. Setting
-`run_prod=true` on another branch does not run either workflow.
+the `main` branch, and set `run_prod` to `true`. This runs the test jobs in
+parallel after the same dependency setup in the production workflow, followed
+by production approval, promotion to `prod`, and the build. If dependency setup
+fails, tests and production approval do not run. Setting `run_prod=true` on
+another branch does not run any workflow.
 
 The API can trigger the workflow with the CircleCI v2 pipeline endpoint
 (replace the project slug if the project's VCS integration uses a different
