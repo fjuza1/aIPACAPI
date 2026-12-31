@@ -11,6 +11,7 @@ import {
 import {
   validateSession,
   getUserFromSession,
+  getDefaultUserIdentity,
   getSignatureFromSession,
   validateAccess,
   resolveUser,
@@ -89,7 +90,17 @@ export async function handler(event, context) {
       if (action === 'sessionValidity')
         return handleRes('session', validateSession(user))
       if (action === 'user_details')
-        return handleRes('user', getUserFromSession(user))
+        return handleRes('user', getUserFromSession(user));
+      if (action === 'get_user') {
+        const { authenticated } = validateAccess(user, requestMethod)
+        if (!authenticated)
+          return {
+            statusCode: base_response_object.unauth.sts,
+            headers: REQ_HEADERS,
+            body: JSON.stringify(base_response_object.unauth),
+          }
+        return handleRes('user', await getDefaultUserIdentity(), { req: requestMethod })
+      }
       if (action === 'signature')
         return handleRes('signature', getSignatureFromSession(token))
     }

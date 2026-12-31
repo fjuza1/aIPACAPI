@@ -1,4 +1,6 @@
+import { strict as assert } from 'node:assert'
 import { expect } from 'chai'
+import esmock from 'esmock'
 import {
   getSignatureFromSession,
   getUserFromSession,
@@ -21,6 +23,51 @@ interface SessionPayload {
 describe('identity service', () => {
   it('@smoke session module loads and rejects an empty session', () => {
     expect(validateSession(undefined)).to.deep.equal({ valid: false })
+  })
+
+  describe('getDefaultUserIdentity', () => {
+    it('@happy maps the current Identity user to the API field names', async () => {
+      const identity = {
+        id: 'identity-user-id',
+        name: 'Example User',
+        role: 'authenticated',
+        roles: ['Reader'],
+        userMetadata: { full_name: 'Example User' },
+        appMetadata: { roles: ['Reader'] },
+        lastSignInAt: '2026-12-30T00:00:00Z',
+        createdAt: '2026-12-01T00:00:00Z',
+      }
+      let calls = 0
+      const service = await esmock('../../api/services/identity/session.mjs', {
+        '@netlify/identity': {
+          getUser: async () => {
+            calls++
+            return identity
+          },
+        },
+      })
+
+      assert.deepEqual(await service.getDefaultUserIdentity(), {
+        id: identity.id,
+        name: identity.name,
+        role: identity.role,
+        roles: identity.roles,
+        user_metadata: identity.userMetadata,
+        app_metadata: identity.appMetadata,
+        last_sign_in_at: identity.lastSignInAt,
+        created_at: identity.createdAt,
+      })
+      assert.equal(calls, 1)
+    })
+
+    it('@regression propagates Identity lookup errors', async () => {
+      const error = new Error('Identity lookup failed')
+      const service = await esmock('../../api/services/identity/session.mjs', {
+        '@netlify/identity': { getUser: async () => { throw error } },
+      })
+
+      await assert.rejects(service.getDefaultUserIdentity(), error)
+    })
   })
 
   it('@smoke extracts the JWT signature from a session token', () => {
