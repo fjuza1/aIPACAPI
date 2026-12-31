@@ -107,7 +107,7 @@ describe('identity account deletion', () => {
     const { service, calls } = await mockIdentity({ existingAccount: true })
     assert.equal(await service.deleteAccount(user.id), undefined)
     assert.deepEqual(calls, [{ operation: 'deleteUser', args: [user.id] }])
-    await assert.rejects(service.getUser(user.id), /User not found/)
+    await assert.rejects(service.getUserAdmin(user.id), /User not found/)
   })
 
   it('@regression propagates Identity errors when deletion fails', async () => {
@@ -117,18 +117,18 @@ describe('identity account deletion', () => {
     })
     await assert.rejects(service.deleteAccount(user.id), /Deletion denied/)
     assert.deepEqual(calls, [{ operation: 'deleteUser', args: [user.id] }])
-    assert.deepEqual(await service.getUser(user.id), { ...user, email: credentials.email })
+    assert.deepEqual(await service.getUserAdmin(user.id), { ...user, email: credentials.email })
   })
 
   it('@happy looks up the dedicated fixture account before cleanup', async () => {
     const { service, calls } = await mockIdentity({ existingAccount: true })
-    assert.deepEqual(await service.getUser(user.id), { ...user, email: credentials.email })
+    assert.deepEqual(await service.getUserAdmin(user.id), { ...user, email: credentials.email })
     assert.deepEqual(calls, [{ operation: 'getUser', args: [user.id] }])
   })
 
   it('@regression propagates Identity errors when lookup fails', async () => {
     const { service, calls } = await mockIdentity({ getUserError: new Error('Lookup denied') })
-    await assert.rejects(service.getUser(user.id), /Lookup denied/)
+    await assert.rejects(service.getUserAdmin(user.id), /Lookup denied/)
     assert.deepEqual(calls, [{ operation: 'getUser', args: [user.id] }])
   })
 })
