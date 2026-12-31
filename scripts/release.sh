@@ -40,8 +40,8 @@ bump="$(printf '%s' "$response" | node -e '
       }
       const body = merged[0].body ?? "";
       if (typeof body !== "string") throw new Error("invalid pull request body");
-      const tags = [...body.matchAll(/(?:^|\r?\n)[ \t]*bump:(major|minor|patch|none)[ \t]*(?=\r?\n|$)/gim)].map(match => match[1].toLowerCase());
-      console.log(tags.includes("major") ? "major" : tags.includes("minor") ? "minor" : tags.includes("patch") ? "patch" : tags.includes("none") ? "none" : "patch");
+      const tags = [...body.matchAll(/(?:^|\r?\n)[ \t]*bump:(major|minor|patch)[ \t]*(?=\r?\n|$)/gim)].map(match => match[1].toLowerCase());
+      console.log(tags.includes("major") ? "major" : tags.includes("minor") ? "minor" : "patch");
     } catch (error) {
       console.error(`Unable to determine the release version: ${error.message}`);
       process.exitCode = 1;
@@ -51,7 +51,7 @@ bump="$(printf '%s' "$response" | node -e '
 
 if [[ "$bump" == "none" ]]; then
   git push origin "$CIRCLE_SHA1:refs/tags/tested-no-release-$CIRCLE_SHA1"
-  echo "No version bump requested for this commit; skipping release."
+  echo "No pull request merged into main for this commit; skipping release."
   exit 0
 fi
 
