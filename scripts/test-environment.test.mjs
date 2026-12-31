@@ -181,6 +181,8 @@ test('runner starts a server only for the localhost:4000 base URL and forwards t
 
 test('integration runner logs in before the test and uses the configured target', async t => {
     const actions = []
+    const userId = 'integration-user-id'
+    const token = `header.${Buffer.from(JSON.stringify({ sub: userId })).toString('base64url')}.signature`
     const server = createServer((request, response) => {
         const url = new URL(request.url, 'http://localhost')
         if (url.searchParams.get('action') === 'login') {
@@ -192,13 +194,14 @@ test('integration runner logs in before the test and uses the configured target'
                     response.writeHead(401).end()
                     return
                 }
-                response.writeHead(200, { 'Content-Type': 'application/json', 'Set-Cookie': 'nf_jwt=fake; Path=/; HttpOnly' })
+                response.writeHead(200, { 'Content-Type': 'application/json', 'Set-Cookie': `nf_jwt=${token}; Path=/; HttpOnly` })
                 response.end(JSON.stringify({ session: { authenticated: true } }))
             })
-        } else if (url.searchParams.get('action') === 'sessionValidity') {
-            actions.push('sessionValidity')
-            response.writeHead(request.headers.cookie === 'nf_jwt=fake' ? 200 : 401, { 'Content-Type': 'application/json' })
-            response.end(JSON.stringify({ session: { valid: true } }))
+        } else if (['sessionValidity', 'get_user'].includes(url.searchParams.get('action'))) {
+            const action = url.searchParams.get('action')
+            actions.push(action)
+            response.writeHead(request.headers.cookie === `nf_jwt=${token}` ? 200 : 401, { 'Content-Type': 'application/json' })
+            response.end(JSON.stringify(action === 'sessionValidity' ? { session: { valid: true } } : { user: { id: userId } }))
         } else {
             response.writeHead(404).end()
         }
@@ -226,10 +229,11 @@ test('integration runner logs in before the test and uses the configured target'
         child.on('exit', resolve)
     })
     assert.equal(code, 0, output)
-    assert.match(output, /1 passing/)
+    assert.match(output, /2 passing/)
     assert.doesNotMatch(output, /ci-password/)
     assert.equal(actions.filter(action => action === 'sessionValidity').length, 1)
-    assert.equal(actions.filter(action => action === 'login').length, 2)
+    assert.equal(actions.filter(action => action === 'get_user').length, 1)
+    assert.equal(actions.filter(action => action === 'login').length, 4)
     for (let index = 0; index < actions.length; index++) {
         if (actions[index] !== 'login') assert.equal(actions[index - 1], 'login')
     }
@@ -237,6 +241,8 @@ test('integration runner logs in before the test and uses the configured target'
 
 test('integration hook uses local .env credentials before each test', async t => {
     let logins = 0
+    const userId = 'integration-user-id'
+    const token = `header.${Buffer.from(JSON.stringify({ sub: userId })).toString('base64url')}.signature`
     const server = createServer((request, response) => {
         const url = new URL(request.url, 'http://localhost')
         if (url.searchParams.get('action') === 'login') {
@@ -248,12 +254,15 @@ test('integration hook uses local .env credentials before each test', async t =>
                     return
                 }
                 logins++
-                response.writeHead(200, { 'Content-Type': 'application/json', 'Set-Cookie': 'nf_jwt=fake; Path=/; HttpOnly' })
+                response.writeHead(200, { 'Content-Type': 'application/json', 'Set-Cookie': `nf_jwt=${token}; Path=/; HttpOnly` })
                 response.end(JSON.stringify({ session: { authenticated: true } }))
             })
+        } else if (['sessionValidity', 'get_user'].includes(url.searchParams.get('action'))) {
+            const action = url.searchParams.get('action')
+            response.writeHead(request.headers.cookie === `nf_jwt=${token}` ? 200 : 401, { 'Content-Type': 'application/json' })
+            response.end(JSON.stringify(action === 'sessionValidity' ? { session: { valid: true } } : { user: { id: userId } }))
         } else {
-            response.writeHead(request.headers.cookie === 'nf_jwt=fake' ? 200 : 401, { 'Content-Type': 'application/json' })
-            response.end(JSON.stringify({ session: { valid: true } }))
+            response.writeHead(404).end()
         }
     })
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
@@ -288,8 +297,8 @@ test('integration hook uses local .env credentials before each test', async t =>
         child.on('exit', resolve)
     })
     assert.equal(code, 0, output)
-    assert.match(output, /1 passing/)
-    assert.equal(logins, 2)
+    assert.match(output, /2 passing/)
+    assert.equal(logins, 4)
     assert.doesNotMatch(output, /local-password/)
 })
 
