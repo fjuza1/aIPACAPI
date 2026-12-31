@@ -1,5 +1,5 @@
 import GoTrue from 'gotrue-js';
-import { admin, getUser } from '@netlify/identity'
+import { admin } from '@netlify/identity'
 import { AUTH, DEFAULT_SIGNUP_FIELDS, DEFAULT_ROLE } from '../../shared/config.mjs';
 import { getSession, capitalise } from '../../shared/helpers.mjs';
 import { validateRegistrationInputs, validateUpdateRoleInputs, validateUserExists } from '../../validators/identity_validator.mjs';
@@ -224,16 +224,40 @@ export const updateUserDetails = async (user, { full_name, role }) => {
         throw err;
     }
 };
-export const getDefaultUserIdentity = async () => {
-    const { id, name, role, roles, userMetadata, appMetadata, lastSignInAt, createdAt } = await getUser()
+/**
+ * Fetches the signed-in user's profile using the session token.
+ * @param {string} token - The authenticated user's access token.
+ * @param {string} userId - The authenticated user's subject.
+ * @returns {Promise<Object>} The user's Identity profile in API field names.
+ */
+export const getDefaultUserIdentity = async (token, userId) => {
+    if (!token || typeof userId !== 'string' || !userId.trim()) {
+        throw new Error('A session token and authenticated user ID are required.')
+    }
+    const response = await fetch(`${AUTH.APIUrl.replace(/\/+$/, '')}/user`, {
+        headers: { Authorization: `Bearer ${token}` },
+        redirect: 'error',
+        signal: AbortSignal.timeout(10000),
+    })
+    if (!response.ok) throw new Error(`Identity user lookup failed with HTTP ${response.status}.`)
+    const user = await response.json()
+    if (!user || typeof user !== 'object' || user.id !== userId) {
+        throw new Error('Identity user does not match the authenticated session.')
+    }
+    console.log(user)
+    const { id, role, last_sign_in_at, created_at } = user
+    const userMetadata = user.user_metadata ?? {}
+    const appMetadata = user.app_metadata ?? {}
+    const fullName = userMetadata.full_name ?? userMetadata.name
+    const roles = appMetadata.roles
     return {
         id,
-        name,
+        name: typeof fullName === 'string' ? fullName : undefined,
         role,
-        roles,
+        roles: Array.isArray(roles) && roles.every(role => typeof role === 'string') ? roles : undefined,
         user_metadata: userMetadata,
         app_metadata: appMetadata,
-        last_sign_in_at: lastSignInAt,
-        created_at: createdAt
+        last_sign_in_at,
+        created_at
     }
 };

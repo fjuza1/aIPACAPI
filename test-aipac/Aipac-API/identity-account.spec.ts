@@ -191,6 +191,10 @@ describe('Identity API routing', () => {
   before(async () => {
     const app = await esmock('../../api/app.mjs', {
       '../../api/services/identity/session.mjs': {
+        getDefaultUserIdentity: async (token: string, id: string) => {
+          apiCalls.push({ operation: 'getDefaultUserIdentity', args: [token, id] })
+          return { id }
+        },
         deleteAccount: async (id: string) => {
           apiCalls.push({ operation: 'deleteAccount', args: [id] })
           if (id === 'delete-error-id') {
@@ -214,6 +218,34 @@ describe('Identity API routing', () => {
 
   beforeEach(() => {
     apiCalls.length = 0
+  })
+
+  it('@functional looks up the signed-in user using the session token and verified ID', async () => {
+    const request = {
+      httpMethod: 'GET',
+      queryStringParameters: { type: 'user', action: 'get_user' },
+      headers: { cookie: 'nf_jwt=session-token' },
+    }
+    const context = {
+      clientContext: { user: { sub: user.id, exp: Math.floor(Date.now() / 1000) + 3600 } },
+    }
+    const response = await handler(request, context)
+    assert.equal(response.statusCode, 200)
+    assert.deepEqual(JSON.parse(response.body).user, { id: user.id })
+    assert.deepEqual(apiCalls, [{ operation: 'getDefaultUserIdentity', args: ['session-token', user.id] }])
+  })
+
+  it('@security denies user lookup without an authenticated user, session token, or user ID', async () => {
+    const request = {
+      httpMethod: 'GET',
+      queryStringParameters: { type: 'user', action: 'get_user' },
+      headers: { cookie: 'nf_jwt=session-token' },
+    }
+    const validUser = { sub: user.id, exp: Math.floor(Date.now() / 1000) + 3600 }
+    assert.equal((await handler(request)).statusCode, 401)
+    assert.equal((await handler({ ...request, headers: {} }, { clientContext: { user: validUser } })).statusCode, 401)
+    assert.equal((await handler(request, { clientContext: { user: { exp: validUser.exp } } })).statusCode, 401)
+    assert.deepEqual(apiCalls, [])
   })
 
   it('@security denies unauthenticated or non-owner account deletion', async () => {

@@ -114,6 +114,22 @@ test('local settings override process settings and legacy JSON, with localhost a
     assert.equal(loadTestEnvironment({}, fixture(t)).BASE_URL, 'http://localhost:4000')
 })
 
+test('local .env supports USER_EMAIL and USER_PASSWORD without overriding canonical names', t => {
+    const files = fixture(t)
+    writeFileSync(files.localEnvFile, 'USER_EMAIL=local@example.test\nUSER_PASSWORD=local-password\n')
+    const env = loadTestEnvironment({ TEST_EMAIL: 'process@example.test' }, files)
+    assert.equal(env.TEST_EMAIL, 'local@example.test')
+    assert.equal(env.TEST_PASSWORD, 'local-password')
+
+    writeFileSync(files.localEnvFile, 'TEST_EMAIL=canonical@example.test\nTEST_PASSWORD=canonical-password\nUSER_EMAIL=other@example.test\nUSER_PASSWORD=other-password\n')
+    const canonical = loadTestEnvironment({}, files)
+    assert.equal(canonical.TEST_EMAIL, 'canonical@example.test')
+    assert.equal(canonical.TEST_PASSWORD, 'canonical-password')
+    const processOnly = loadTestEnvironment({ USER_EMAIL: 'process@example.test', USER_PASSWORD: 'process-password' }, fixture(t))
+    assert.equal(processOnly.TEST_EMAIL, undefined)
+    assert.equal(processOnly.TEST_PASSWORD, undefined)
+})
+
 test('CI and explicit remote modes ignore local files, honor canonical variables and retain aliases', t => {
     const files = fixture(t)
     writeFileSync(files.localEnvFile, 'TEST_EMAIL=local@example.test\nBASE_URL=http://localhost:1234\n')
