@@ -21,8 +21,10 @@ Do not build a custom users service, API gateway, new containers, message queues
 
 ### Authentication tests
 
-`npm run test:unit` runs the offline Mocha service tests. The tagged commands
+`npm run test:unit` and `npx mocha` run the offline Mocha service tests. The tagged commands
 such as `npm run test:unit:smoke` select Mocha tests by tag.
+The VS Code Mocha Test Explorer uses the workspace Node arguments to load
+TypeScript during test discovery.
 `npm test` and `npm run test:api:integration` run the Mocha API integration
 tests. The `ci:smoke`, `ci:happy`, `ci:functional`, `ci:regression`, and
 `ci:security` scripts run the corresponding tagged offline unit tests; they do
