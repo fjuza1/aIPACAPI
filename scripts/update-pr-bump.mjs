@@ -22,7 +22,7 @@ export function readKeywords(instructions) {
 function matchesKeyword(text, keyword) {
   const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const stem = keyword.endsWith('e') ? keyword.slice(0, -1).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : escaped
-  return new RegExp(`\\b(?:${escaped}(?:s|d|ed|ing)?|${stem}ing)\\b`, 'i').test(text)
+  return new RegExp(`\\b(?:${escaped}(?:s|es|d|ed|ing)?|${stem}ing)\\b`, 'i').test(text)
 }
 
 export function nextBody({ body, title, base, files, keywords }) {
