@@ -104,12 +104,13 @@ open PRs targeting `main` when they are opened, edited, reopened, or updated.
 Save the generated summary in the PR description to trigger classification.
 The workflow uses the keywords in
 [Copilot instructions](../.github/copilot-instructions.md) and checks the
-changed paths, including renamed files. Keyword matching is a heuristic, not
-a compatibility analysis: review the generated tag before merging. If no
-keyword matches an API change, the workflow fails and a tag must be added
-manually. PRs changing both API and non-API paths, including renames across
-that boundary, also require a manual tag so unrelated changes cannot determine
-the API version.
+changed paths, including renamed files and PRs that also change non-API files.
+Test files do not count as API changes, and clearly test-related sections and
+clauses are excluded from keyword matching. Keyword matching is a heuristic over
+the remaining title and description, not a compatibility analysis; unrelated
+changes can still affect the result. If no keyword
+matches an API change, the workflow warns and defaults to `bump:patch`.
+Review the generated tag before merging.
 
 To override a generated tag, remove the `<!-- aipac-auto-bump -->` marker and
 edit the tag. A manually supplied tag is preserved. If a PR is retargeted away

@@ -17,19 +17,45 @@ test('uses the highest matching keyword for API changes', () => {
 
 test('uses none only when neither old nor new paths are under api', () => {
   assert.match(nextBody({ ...base, files: [{ filename: 'docs/readme.md' }] }), /bump:none$/)
+  assert.match(nextBody({ ...base, files: [{ filename: 'api/services/session.test.mjs' }] }), /bump:none$/)
+  assert.match(nextBody({ ...base, files: [{ filename: 'api/tests/identity.mjs' }] }), /bump:none$/)
+  assert.match(nextBody({ ...base, files: [{ filename: 'api/test_identity.mjs' }] }), /bump:none$/)
+  assert.match(nextBody({ ...base, files: [{ filename: 'api/identity.cy.ts' }] }), /bump:none$/)
   assert.match(nextBody({ ...base, files: [{ filename: 'api/new.mjs', previous_filename: 'api/app.mjs' }] }), /bump:patch$/)
+  assert.match(nextBody({ ...base, files: [{ filename: 'api/tests/app.mjs', previous_filename: 'api/app.mjs' }] }), /bump:patch$/)
 })
 
-test('requires a manual tag for mixed API and non-API changes', () => {
-  const mixed = { ...base, body: 'Fix an API bug and remove obsolete documentation.', files: [...api, { filename: 'docs/readme.md' }] }
-  assert.throws(() => nextBody(mixed), /Mixed API and non-API changes require a manual bump tag/)
-  assert.equal(nextBody({ ...mixed, body: `${mixed.body}\n\n<!-- aipac-auto-bump -->\nbump:major` }), mixed.body)
+test('does not classify test-only sections or clauses as API changes', () => {
+  const body = [
+    '**API Integration:**',
+    '- Fix a regression in the API.',
+    '**Testing Improvements:**',
+    '- Added tests and removed obsolete test fixtures.',
+    '### Test fixtures',
+    '- Add a feature to the test harness.',
+    '**Documentation:**',
+    '- Update the guide.',
+  ].join('\n')
+  assert.match(nextBody({ ...base, title: 'Update API', body }), /bump:patch$/)
+  assert.match(nextBody({ ...base, title: 'Update API', body: 'Fix API regression and add tests.' }), /bump:patch$/)
+  assert.match(nextBody({ ...base, title: 'Update API', body: 'Add an API endpoint and tests.' }), /bump:minor$/)
+})
+
+test('generates a bump for API changes together with tests and for cross-boundary renames', () => {
+  const mixed = {
+    ...base,
+    title: 'Add user identity',
+    body: 'Added a new identity endpoint and tests.',
+    files: [...api, { filename: 'test-aipac/identity.spec.ts' }],
+  }
+  assert.match(nextBody(mixed), /bump:minor$/)
+  assert.match(nextBody({ ...mixed, body: `${mixed.body}\n\n<!-- aipac-auto-bump -->\nbump:patch` }), /bump:minor$/)
   assert.equal(nextBody({ ...mixed, body: `${mixed.body}\n\nbump:patch` }), `${mixed.body}\n\nbump:patch`)
   for (const file of [
     { filename: 'old/app.mjs', previous_filename: 'api/app.mjs' },
     { filename: 'api/app.mjs', previous_filename: 'old/app.mjs' },
   ]) {
-    assert.throws(() => nextBody({ ...base, files: [file] }), /Mixed API and non-API changes require a manual bump tag/)
+    assert.match(nextBody({ ...base, files: [file] }), /bump:patch$/)
   }
 })
 
@@ -42,8 +68,15 @@ test('preserves manual tags, updates generated tags, and removes generated tags 
   assert.equal(nextBody({ ...base, base: 'prod', body: generated }), 'Fix a regression.')
 })
 
-test('fails rather than inventing a classification when there is no matching keyword', () => {
-  assert.throws(() => nextBody({ ...base, title: 'Update API', body: 'Adjust behavior.' }), /No bump keyword/)
+test('warns and defaults to patch when no API keyword matches', t => {
+  const warning = t.mock.method(console, 'warn', () => {})
+  assert.match(nextBody({ ...base, title: 'Update API', body: 'Adjust behavior.' }), /bump:patch$/)
+  assert.match(nextBody({ ...base, title: 'Update API', body: '' }), /bump:patch$/)
+  assert.match(warning.mock.calls[0].arguments[0], /No bump keyword matched/)
+  assert.equal(warning.mock.callCount(), 2)
+})
+
+test('rejects conflicting manual tags and missing keyword definitions', () => {
   assert.throws(() => nextBody({ ...base, body: 'bump:major\nbump:patch' }), /Multiple manual bump tags/)
   assert.throws(() => readKeywords(''), /Missing example keywords/)
 })
@@ -57,7 +90,7 @@ test('updates the live PR description using the paginated file list', async () =
   const fetchImpl = async (url, options) => {
     calls.push({ url, options })
     const data = options.method === 'PATCH' ? {} : url.endsWith('&page=1')
-      ? Array.from({ length: 100 }, (_, index) => ({ filename: `api/${index}.mjs` }))
+      ? Array.from({ length: 100 }, (_, index) => ({ filename: `test-aipac/${index}.spec.ts` }))
       : url.includes('/files?') ? api : pr
     return { ok: true, json: async () => data }
   }
@@ -68,6 +101,22 @@ test('updates the live PR description using the paginated file list', async () =
   const patch = calls.find(call => call.options.method === 'PATCH')
   assert.match(JSON.parse(patch.options.body).body, /bump:minor$/)
   assert.equal(calls.filter(call => call.url.includes('/files?')).length, 2)
+})
+
+test('does not add a bump tag to PRs targeting prod', async () => {
+  const methods = []
+  await updatePullRequest({
+    apiUrl: 'https://api.github.example', repository: 'owner/repo', number: 12,
+    token: 'test-token', instructions,
+    fetchImpl: async (url, options) => {
+      methods.push(options.method)
+      return { ok: true, json: async () => ({
+        state: 'open', title: 'Add feature', body: 'New endpoint.',
+        base: { ref: 'prod' }, head: { sha: 'abc' },
+      }) }
+    },
+  })
+  assert.deepEqual(methods, [undefined])
 })
 
 test('surfaces GitHub API failures without updating the PR', async () => {

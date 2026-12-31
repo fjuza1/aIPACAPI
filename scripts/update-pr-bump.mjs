@@ -47,6 +47,34 @@ function matchesKeyword(text, keyword) {
   return new RegExp(`\\b(?:${escaped}(?:s|es|d|ed|ing)?|${stem}ing)\\b`, 'i').test(text)
 }
 
+function apiCodePath(path) {
+  return typeof path === 'string' && path.startsWith('api/') &&
+    !/(?:^|\/)(?:__tests__|tests?)(?:\/|$)/i.test(path) &&
+    !/\.(?:test|spec|cy)\.[^/]+$/i.test(path) &&
+    !/(?:^|\/)(?:test_[^/]+|[^/]+_test)\.[^/]+$/i.test(path)
+}
+
+function withoutTestChanges(markdown) {
+  const testWords = /\b(?:tests?|testing|specs?)\b/i
+  let testSectionDepth = 0
+  const lines = []
+  for (const line of stripFencedCode(markdown).split('\n')) {
+    const heading = /^\s{0,3}(#{1,6})\s+(.+)$/.exec(line) ??
+      /^\s{0,3}\*\*(.+?)\*\*:?\s*$/.exec(line)
+    if (heading) {
+      const depth = heading[2] ? heading[1].length : 2
+      const text = heading[2] ?? heading[1]
+      if (testSectionDepth && depth <= testSectionDepth) testSectionDepth = 0
+      if (testWords.test(text) && !testSectionDepth) testSectionDepth = depth
+    }
+    if (!testSectionDepth) {
+      lines.push(line.split(/\s+(?:and|&)\s+/i)
+        .filter(part => !testWords.test(part)).join(' '))
+    }
+  }
+  return lines.join('\n')
+}
+
 export function nextBody({ body, title, base, files, keywords }) {
   const original = body ?? ''
   const withoutManaged = original.replace(managedTag, '').trimEnd()
@@ -54,23 +82,20 @@ export function nextBody({ body, title, base, files, keywords }) {
   if (base !== 'main') return withoutManaged === original.trimEnd() ? original : withoutManaged
   if (manualTags.length > 1) throw new Error('Multiple manual bump tags found in the PR description')
   if (manualTags.length === 1) return withoutManaged === original.trimEnd() ? original : withoutManaged
-  if (!withoutManaged.trim()) throw new Error('Add a PR description before generating a bump tag')
 
   const apiChanged = files.some(file =>
-    file.filename.startsWith('api/') || file.previous_filename?.startsWith('api/')
+    apiCodePath(file.filename) || apiCodePath(file.previous_filename)
   )
   let bump = 'none'
   if (apiChanged) {
-    if (files.some(file => !file.filename.startsWith('api/') ||
-      (file.previous_filename && !file.previous_filename.startsWith('api/')))) {
-      if (withoutManaged !== original.trimEnd()) return withoutManaged
-      throw new Error('Mixed API and non-API changes require a manual bump tag')
-    }
-    const text = `${title}\n${withoutManaged}`
+    const text = withoutTestChanges(`${title}\n${withoutManaged}`)
     bump = levels.find(level => keywords[level].some(keyword => matchesKeyword(text, keyword)))
-    if (!bump) throw new Error('No bump keyword matched; add a bump tag manually')
+    if (!bump) {
+      console.warn('::warning::No bump keyword matched an API change; defaulting to patch. Review the tag before merging.')
+      bump = 'patch'
+    }
   }
-  return `${withoutManaged}\n\n${marker}\nbump:${bump}`
+  return `${withoutManaged ? `${withoutManaged}\n\n` : ''}${marker}\nbump:${bump}`
 }
 
 export async function updatePullRequest({ apiUrl, repository, number, token, instructions, fetchImpl = fetch }) {
