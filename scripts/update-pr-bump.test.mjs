@@ -1,12 +1,35 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { nextBody, readKeywords, updatePullRequest } from './update-pr-bump.mjs'
+import { nextBody, readKeywords, updateOpenPullRequests, updatePullRequest } from './update-pr-bump.mjs'
 
 const instructions = await readFile('.github/copilot-instructions.md', 'utf8')
 const keywords = readKeywords(instructions)
 const api = [{ filename: 'api/app.mjs' }]
 const base = { body: 'Fix a regression.', title: 'Update API', base: 'main', files: api, keywords }
+
+test('routes same-repository PRs independently of the default-branch workflow', async () => {
+  const workflow = await readFile('.github/workflows/pr-bump.yml', 'utf8')
+  assert.match(workflow, /push:\s+branches: \[main\]/)
+  assert.match(workflow, /pull_request:\s+types: \[opened, reopened, edited, synchronize\]\s+branches: \[main\]/)
+  assert.match(workflow, /pull_request_target:\s+types: \[opened, reopened, edited, synchronize\]\s+branches: \[main\]/)
+  assert.match(workflow, /ref: \$\{\{ github\.event\.pull_request\.base\.sha \|\| github\.sha \}\}/)
+  const condition = workflow.match(/    if: >-\s+([\s\S]*?)\s+    runs-on:/)?.[1]
+  assert.ok(condition)
+  const shouldRun = new Function('github', `return Boolean(${condition})`)
+  const context = (event, head, author = 'developer') => ({
+    event_name: event,
+    repository: 'owner/repo',
+    event: { pull_request: { head: { repo: { full_name: head } }, user: { login: author } } },
+  })
+  assert.equal(shouldRun({ event_name: 'push', event: {} }), true)
+  assert.equal(shouldRun(context('pull_request', 'owner/repo')), true)
+  assert.equal(shouldRun(context('pull_request_target', 'owner/repo')), false)
+  assert.equal(shouldRun(context('pull_request', 'fork/repo')), false)
+  assert.equal(shouldRun(context('pull_request_target', 'fork/repo')), true)
+  assert.equal(shouldRun(context('pull_request', 'owner/repo', 'dependabot[bot]')), false)
+  assert.equal(shouldRun(context('pull_request_target', 'owner/repo', 'dependabot[bot]')), true)
+})
 
 test('uses the highest matching keyword for API changes', () => {
   assert.match(nextBody({ ...base, body: 'Added a feature and renamed a public API.' }), /bump:major$/)
@@ -101,6 +124,54 @@ test('updates the live PR description using the paginated file list', async () =
   const patch = calls.find(call => call.options.method === 'PATCH')
   assert.match(JSON.parse(patch.options.body).body, /bump:minor$/)
   assert.equal(calls.filter(call => call.url.includes('/files?')).length, 2)
+})
+
+test('updates existing open PRs across pages after a push to main', async () => {
+  const calls = []
+  const fetchImpl = async (url, options) => {
+    calls.push({ url, options })
+    let data
+    if (url.includes('?state=open')) {
+      data = url.endsWith('page=1')
+        ? Array.from({ length: 100 }, (_, index) => ({ number: index + 1 }))
+        : [{ number: 101 }]
+    } else if (options.method === 'PATCH') {
+      data = {}
+    } else if (url.includes('/files?')) {
+      data = api
+    } else {
+      data = {
+        state: 'open', title: 'Add feature', body: url.endsWith('/101') ? 'New endpoint.' : 'bump:patch',
+        changed_files: 1, base: { ref: 'main' }, head: { sha: 'abc' },
+      }
+    }
+    return { ok: true, json: async () => data }
+  }
+  await updateOpenPullRequests({
+    apiUrl: 'https://api.github.example', repository: 'owner/repo', token: 'test-token', instructions, fetchImpl,
+  })
+  assert.equal(calls.filter(call => call.url.includes('?state=open')).length, 2)
+  const patch = calls.find(call => call.options.method === 'PATCH')
+  assert.match(patch.url, /\/pulls\/101$/)
+  assert.match(JSON.parse(patch.options.body).body, /bump:minor$/)
+})
+
+test('continues the open-PR sweep and reports individual failures', async t => {
+  const logged = t.mock.method(console, 'error', () => {})
+  const seen = []
+  const fetchImpl = async url => {
+    seen.push(url)
+    if (url.includes('?state=open')) return { ok: true, json: async () => [{ number: 1 }, { number: 2 }] }
+    if (url.endsWith('/1')) return { ok: false, status: 403 }
+    return { ok: true, json: async () => ({
+      state: 'open', title: 'Fix bug', body: 'bump:patch', base: { ref: 'main' }, head: { sha: 'abc' },
+    }) }
+  }
+  await assert.rejects(updateOpenPullRequests({
+    apiUrl: 'https://api.github.example', repository: 'owner/repo', token: 'test-token', instructions, fetchImpl,
+  }), /Failed to update 1 open PR/)
+  assert.ok(seen.some(url => url.endsWith('/2')))
+  assert.match(logged.mock.calls[0].arguments[0], /PR #1: GitHub API request failed: 403/)
 })
 
 test('does not add a bump tag to PRs targeting prod', async () => {

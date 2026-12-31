@@ -98,22 +98,27 @@ export function nextBody({ body, title, base, files, keywords }) {
   return `${withoutManaged ? `${withoutManaged}\n\n` : ''}${marker}\nbump:${bump}`
 }
 
-export async function updatePullRequest({ apiUrl, repository, number, token, instructions, fetchImpl = fetch }) {
+function pullsUrl(apiUrl, repository) {
   const [owner, repo, extra] = repository.split('/')
-  if (!owner || !repo || extra || !Number.isInteger(number) || number < 1) {
-    throw new Error('Invalid repository or pull request number')
-  }
-  const baseUrl = `${apiUrl.replace(/\/$/, '')}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls/${number}`
+  if (!owner || !repo || extra) throw new Error('Invalid repository')
+  return `${apiUrl.replace(/\/$/, '')}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls`
+}
+
+async function requestGitHub(url, token, fetchImpl, options = {}) {
   const headers = {
     Authorization: `Bearer ${token}`,
     Accept: 'application/vnd.github+json',
     'X-GitHub-Api-Version': '2022-11-28',
   }
-  async function request(url, options = {}) {
-    const response = await fetchImpl(url, { ...options, headers: { ...headers, ...options.headers } })
-    if (!response.ok) throw new Error(`GitHub API request failed: ${response.status}`)
-    return response.json()
-  }
+  const response = await fetchImpl(url, { ...options, headers: { ...headers, ...options.headers } })
+  if (!response.ok) throw new Error(`GitHub API request failed: ${response.status}`)
+  return response.json()
+}
+
+export async function updatePullRequest({ apiUrl, repository, number, token, instructions, fetchImpl = fetch }) {
+  if (!Number.isInteger(number) || number < 1) throw new Error('Invalid pull request number')
+  const baseUrl = `${pullsUrl(apiUrl, repository)}/${number}`
+  const request = (url, options) => requestGitHub(url, token, fetchImpl, options)
   const keywords = readKeywords(instructions)
   for (let attempt = 0; attempt < 3; attempt++) {
     const pr = await request(baseUrl)
@@ -145,20 +150,43 @@ export async function updatePullRequest({ apiUrl, repository, number, token, ins
   throw new Error('PR changed during bump classification; rerun the workflow')
 }
 
+export async function updateOpenPullRequests({ apiUrl, repository, token, instructions, fetchImpl = fetch }) {
+  const baseUrl = pullsUrl(apiUrl, repository)
+  let failures = 0
+  for (let page = 1; ; page++) {
+    const prs = await requestGitHub(`${baseUrl}?state=open&base=main&per_page=100&page=${page}`, token, fetchImpl)
+    if (!Array.isArray(prs)) throw new Error('Invalid GitHub PR list')
+    for (const pr of prs) {
+      try {
+        await updatePullRequest({ apiUrl, repository, number: pr.number, token, instructions, fetchImpl })
+      } catch (error) {
+        failures++
+        console.error(`Failed to update PR #${pr.number}: ${error.message}`)
+      }
+    }
+    if (prs.length < 100) break
+  }
+  if (failures) throw new Error(`Failed to update ${failures} open PR(s)`)
+}
+
 async function main() {
-  const { GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_EVENT_PATH, GITHUB_API_URL } = process.env
-  if (!GITHUB_TOKEN || !GITHUB_REPOSITORY || !GITHUB_EVENT_PATH || !GITHUB_API_URL) {
+  const { GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_EVENT_PATH, GITHUB_API_URL, GITHUB_EVENT_NAME } = process.env
+  if (!GITHUB_TOKEN || !GITHUB_REPOSITORY || !GITHUB_EVENT_PATH || !GITHUB_API_URL || !GITHUB_EVENT_NAME) {
     throw new Error('Missing GitHub Actions environment variables')
   }
   const event = JSON.parse(await readFile(GITHUB_EVENT_PATH, 'utf8'))
   const instructions = await readFile('.github/copilot-instructions.md', 'utf8')
-  await updatePullRequest({
+  const options = {
     apiUrl: GITHUB_API_URL,
     repository: GITHUB_REPOSITORY,
-    number: event.pull_request?.number,
     token: GITHUB_TOKEN,
     instructions,
-  })
+  }
+  if (GITHUB_EVENT_NAME === 'push') {
+    await updateOpenPullRequests(options)
+  } else {
+    await updatePullRequest({ ...options, number: event.pull_request?.number })
+  }
 }
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {

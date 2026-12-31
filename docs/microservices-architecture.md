@@ -102,12 +102,15 @@ The integration suite contacts the live test deployment.
 The [PR bump workflow](../.github/workflows/pr-bump.yml) updates descriptions of
 open PRs targeting `main` when they are opened, edited, reopened, or updated.
 Save the generated summary in the PR description to trigger classification.
-GitHub runs `pull_request_target` workflows from the repository's default
-branch, currently `prod`. The workflow must therefore be promoted to `prod`
-before it can run for PRs targeting `main`. It checks out the trusted `main`
-base revision for the classifier. After promotion, edit and save an existing
-PR description to trigger it; Copilot's summary button does not add the tag
-directly.
+Same-repository PRs use the `pull_request` event, so the workflow can run once
+it is merged into `main`, without promoting it to `prod`. The workflow definition
+for this event comes from the PR merge revision; only trusted collaborators
+should be allowed to push branches in this repository. Pushes to `main` also
+update all open PRs targeting `main`, including existing, fork and Dependabot
+PRs. Immediate updates when fork or Dependabot PRs change use
+`pull_request_target`, which GitHub runs from the default branch, currently
+`prod`; that path requires the workflow to be promoted there. Copilot's summary
+button does not add the tag directly.
 The workflow uses the keywords in
 [Copilot instructions](../.github/copilot-instructions.md) and checks the
 changed paths, including renamed files and PRs that also change non-API files.
@@ -123,8 +126,8 @@ edit the tag. A manually supplied tag is preserved. If a PR is retargeted away
 from `main`, remove any generated tag manually. A `bump:none` tag skips the
 version bump when processed by `scripts/release.sh`. The current CircleCI
 release job only tests that script; it does not execute it to update versions.
-The workflow runs with PR write access using only the trusted base revision; it
-does not check out or execute PR-head code.
+The classifier checks out the trusted base revision, or the pushed `main`
+revision, not PR-head code, and runs with PR write access.
 
 ### Secret scan before CircleCI tests
 
