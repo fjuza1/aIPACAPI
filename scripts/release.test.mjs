@@ -8,6 +8,16 @@ import { execFileSync, spawnSync } from 'node:child_process'
 const script = resolve('scripts/release.sh')
 const sha = '0123456789abcdef'
 
+test('starts the release script only for PRs merged into main', () => {
+  const workflow = readFileSync('.github/workflows/version-bump.yml', 'utf8')
+  assert.match(workflow, /pull_request:\s+types: \[closed\]\s+branches: \[main\]/)
+  assert.doesNotMatch(workflow, /^\s+push:/m)
+  assert.match(workflow, /if: github\.event\.pull_request\.merged == true/)
+  assert.match(workflow, /ref: \$\{\{ github\.event\.pull_request\.merge_commit_sha \}\}/)
+  assert.match(workflow, /CIRCLE_SHA1: \$\{\{ github\.event\.pull_request\.merge_commit_sha \}\}/)
+  assert.match(workflow, /run: bash scripts\/release\.sh/)
+})
+
 function runRelease(t, { body = 'bump:minor', pulls, env = {} } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'aipac-release-test-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))

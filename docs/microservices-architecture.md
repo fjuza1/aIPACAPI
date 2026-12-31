@@ -123,9 +123,19 @@ Review the generated tag before merging.
 
 To override a generated tag, remove the `<!-- aipac-auto-bump -->` marker and
 edit the tag. A manually supplied tag is preserved. If a PR is retargeted away
-from `main`, remove any generated tag manually. A `bump:none` tag skips the
-version bump when processed by `scripts/release.sh`. The current CircleCI
-release job only tests that script; it does not execute it to update versions.
+from `main`, remove any generated tag manually. When a PR is merged into `main`,
+the [version bump workflow](../.github/workflows/version-bump.yml) runs
+`scripts/release.sh` using the merged PR's tag. It pushes a version commit and
+Git tag; `bump:none` skips the increment, and a missing bump tag defaults to
+patch. It does not run for ordinary pushes or closed, unmerged PRs. The
+workflow runs independently of CircleCI, so use branch protection to require
+the desired checks before merging. Its GitHub Actions token needs Contents write
+and Pull requests read permissions, and repository rules must allow it to push
+the unsigned release commit to `main` and create tags. Fork-originated PR
+events can receive a read-only token, so they cannot increment the version
+through this workflow without a separately configured trusted trigger.
+The tag pushed with `GITHUB_TOKEN` does not trigger other GitHub Actions
+workflows, including the GitHub Release workflow; npm publishing is separate.
 The classifier checks out the trusted base revision, or the pushed `main`
 revision, not PR-head code, and runs with PR write access.
 
