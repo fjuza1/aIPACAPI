@@ -11,6 +11,7 @@ import {
 import {
   validateSession,
   getUserFromSession,
+  getDefaultUserIdentity,
   getSignatureFromSession,
   validateAccess,
   resolveUser,
@@ -90,6 +91,7 @@ export async function handler(event, context) {
         return handleRes('session', validateSession(user))
       if (action === 'user_details')
         return handleRes('user', getUserFromSession(user))
+      if (action === 'get_user') return handleRes('user', await getDefaultUserIdentity(), { req: httpMethod })
       if (action === 'signature')
         return handleRes('signature', getSignatureFromSession(token))
     }
