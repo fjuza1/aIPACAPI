@@ -6,6 +6,7 @@
   "deno.unstable": true,
   "deno.importMap": ".netlify/edge-functions-import-map.json",
   "deno.path": "C:\\Users\\FJUZA\\AppData\\Roaming\\netlify\\Config\\deno-cli\\deno.exe",
+  "mochaExplorer.files": "test-aipac/Aipac-API/integration/**/*.spec.ts",
   "mochaExplorer.nodeArgv": [
     "--import=tsx"
   ]

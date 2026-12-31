@@ -24,7 +24,9 @@ Do not build a custom users service, API gateway, new containers, message queues
 `npm run test:unit` and `npx mocha` run the offline Mocha service tests. The tagged commands
 such as `npm run test:unit:smoke` select Mocha tests by tag.
 The VS Code Mocha Test Explorer uses the workspace Node arguments to load
-TypeScript during test discovery.
+TypeScript during test discovery and includes the API integration tests. To run
+those tests from Test Explorer, configure the test account and start the backend
+separately, or set `BASE_URL` to an existing test deployment.
 `npm test` and `npm run test:api:integration` run the Mocha API integration
 tests. The `ci:smoke`, `ci:happy`, `ci:functional`, `ci:regression`, and
 `ci:security` scripts run the corresponding tagged offline unit tests; they do
@@ -34,6 +36,11 @@ regardless of test mode. Other targets do not start a local server. These API
 tests are not browser E2E tests.
 Each API integration test logs in before it runs using the configured test
 account.
+
+The `get_user` action uses the session cookie to fetch the current profile from
+the configured Identity service and checks its ID against the authenticated
+session. Netlify-verified claims are used in production; local development can
+resolve claims from the cookie.
 
 Mocha commands write JUnit XML to `test-results/` and an HTML report to
 `test-reports/`. CircleCI collects the XML as test results and saves the HTML
@@ -74,7 +81,8 @@ needed; `npm run live` also remains connected.
 
 Test mode defaults to local. Put `TEST_EMAIL`, `TEST_PASSWORD`, and optionally
 `BASE_URL` in the gitignored `test-aipac/.env`. Those values override process
-values in local mode. If `BASE_URL` is unset, it defaults to
+values in local mode. The local `.env` also accepts `USER_EMAIL` and
+`USER_PASSWORD` as lower-priority aliases. If `BASE_URL` is unset, it defaults to
 `http://localhost:4000`. Legacy `test-aipac/cypress.env.json`,
 `TEST_USER_EMAIL`/`TEST_USER_PASSWORD`, `baseUrl`, and their `CYPRESS_`
 aliases remain supported; `.env` takes precedence over the JSON file.

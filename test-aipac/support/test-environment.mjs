@@ -14,12 +14,12 @@ export function testMode(env = process.env) {
     return env.TEST_ENV || 'local'
 }
 
-function aliases(env) {
+function aliases(env, localFile = false) {
     const first = (...values) => values.find(value => value !== undefined && value !== null && value !== '')
     return {
         BASE_URL: first(env.BASE_URL, env.CYPRESS_BASE_URL, env.baseUrl, env.CYPRESS_baseUrl),
-        TEST_EMAIL: first(env.TEST_EMAIL, env.CYPRESS_TEST_EMAIL, env.TEST_USER_EMAIL, env.CYPRESS_TEST_USER_EMAIL),
-        TEST_PASSWORD: first(env.TEST_PASSWORD, env.CYPRESS_TEST_PASSWORD, env.TEST_USER_PASSWORD, env.CYPRESS_TEST_USER_PASSWORD),
+        TEST_EMAIL: first(env.TEST_EMAIL, env.CYPRESS_TEST_EMAIL, env.TEST_USER_EMAIL, env.CYPRESS_TEST_USER_EMAIL, localFile ? env.USER_EMAIL : undefined),
+        TEST_PASSWORD: first(env.TEST_PASSWORD, env.CYPRESS_TEST_PASSWORD, env.TEST_USER_PASSWORD, env.CYPRESS_TEST_USER_PASSWORD, localFile ? env.USER_PASSWORD : undefined),
         TEST_FIXTURE_EMAIL: env.TEST_FIXTURE_EMAIL,
         TEST_FIXTURE_PASSWORD: env.TEST_FIXTURE_PASSWORD,
         TEST_FIXTURE_USER_ID: env.TEST_FIXTURE_USER_ID,
@@ -45,7 +45,7 @@ export function loadTestEnvironment(env = process.env, files = { localEnvFile, l
             local = defined(aliases(value))
         }
         if (existsSync(files.localEnvFile)) {
-            dotenv = defined(aliases(parseEnv(readFileSync(files.localEnvFile, 'utf8'))))
+            dotenv = defined(aliases(parseEnv(readFileSync(files.localEnvFile, 'utf8')), true))
         }
     }
     const resolved = mode === 'local'

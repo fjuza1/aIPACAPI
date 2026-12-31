@@ -93,13 +93,14 @@ export async function handler(event, context) {
         return handleRes('user', getUserFromSession(user));
       if (action === 'get_user') {
         const { authenticated } = validateAccess(user, requestMethod)
-        if (!authenticated)
+        if (!authenticated || !token || typeof user.sub !== 'string' || !user.sub.trim())
           return {
             statusCode: base_response_object.unauth.sts,
             headers: REQ_HEADERS,
             body: JSON.stringify(base_response_object.unauth),
           }
-        return handleRes('user', await getDefaultUserIdentity(), { req: requestMethod })
+        const identity = await getDefaultUserIdentity(token, user.sub)
+        return handleRes('user', identity, { req: requestMethod })
       }
       if (action === 'signature')
         return handleRes('signature', getSignatureFromSession(token))

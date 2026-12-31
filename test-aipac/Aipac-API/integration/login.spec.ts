@@ -12,4 +12,14 @@ describe('Backend login integration', function () {
     assert.ok(typeof body === 'object' && body !== null && 'session' in body)
     assert.deepEqual(body.session, { valid: true })
   })
+
+  it('@functional returns the signed-in user from getDefaultUserIdentity', async () => {
+    const session = await login()
+    const response = await session.request('/.netlify/functions/app?type=user&action=get_user')
+    assert.equal(response.status, 200)
+    const body = await response.json()
+    assert.ok(typeof body === 'object' && body !== null && 'user' in body)
+    assert.ok(typeof body.user === 'object' && body.user !== null && 'id' in body.user)
+    assert.equal(body.user.id, session.userId())
+  })
 })

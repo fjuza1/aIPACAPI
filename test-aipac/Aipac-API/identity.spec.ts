@@ -1,8 +1,8 @@
 import { strict as assert } from 'node:assert'
 import { expect } from 'chai'
-import esmock from 'esmock'
 import {
   getSignatureFromSession,
+  getDefaultUserIdentity,
   getUserFromSession,
   resolveUser,
   validateAccess,
@@ -26,47 +26,46 @@ describe('identity service', () => {
   })
 
   describe('getDefaultUserIdentity', () => {
-    it('@happy maps the current Identity user to the API field names', async () => {
+    it('@happy fetches and maps the signed-in user from Identity', async () => {
       const identity = {
         id: 'identity-user-id',
-        name: 'Example User',
         role: 'authenticated',
-        roles: ['Reader'],
-        userMetadata: { full_name: 'Example User' },
-        appMetadata: { roles: ['Reader'] },
-        lastSignInAt: '2026-12-30T00:00:00Z',
-        createdAt: '2026-12-01T00:00:00Z',
+        user_metadata: { full_name: 'Example User' },
+        app_metadata: { roles: ['Reader'] },
+        last_sign_in_at: '2026-12-30T00:00:00Z',
+        created_at: '2026-12-01T00:00:00Z',
       }
       let calls = 0
-      const service = await esmock('../../api/services/identity/session.mjs', {
-        '@netlify/identity': {
-          getUser: async () => {
-            calls++
-            return identity
-          },
-        },
-      })
-
-      assert.deepEqual(await service.getDefaultUserIdentity(), {
-        id: identity.id,
-        name: identity.name,
-        role: identity.role,
-        roles: identity.roles,
-        user_metadata: identity.userMetadata,
-        app_metadata: identity.appMetadata,
-        last_sign_in_at: identity.lastSignInAt,
-        created_at: identity.createdAt,
-      })
-      assert.equal(calls, 1)
+      const originalFetch = globalThis.fetch
+      globalThis.fetch = async (input, init) => {
+        calls++
+        assert.match(String(input), /\/user$/)
+        assert.equal(new Headers(init?.headers).get('Authorization'), 'Bearer session-token')
+        assert.equal(init?.redirect, 'error')
+        return Response.json(identity)
+      }
+      try {
+        assert.deepEqual(await getDefaultUserIdentity('session-token', identity.id), {
+          ...identity,
+          name: 'Example User',
+          roles: ['Reader'],
+        })
+        assert.equal(calls, 1)
+      } finally {
+        globalThis.fetch = originalFetch
+      }
     })
 
-    it('@regression propagates Identity lookup errors', async () => {
-      const error = new Error('Identity lookup failed')
-      const service = await esmock('../../api/services/identity/session.mjs', {
-        '@netlify/identity': { getUser: async () => { throw error } },
-      })
-
-      await assert.rejects(service.getDefaultUserIdentity(), error)
+    it('@security rejects Identity errors and profiles belonging to another user', async () => {
+      const originalFetch = globalThis.fetch
+      try {
+        globalThis.fetch = async () => new Response(null, { status: 401 })
+        await assert.rejects(getDefaultUserIdentity('session-token', 'current-user'), /HTTP 401/)
+        globalThis.fetch = async () => Response.json({ id: 'another-user' })
+        await assert.rejects(getDefaultUserIdentity('session-token', 'current-user'), /does not match/)
+      } finally {
+        globalThis.fetch = originalFetch
+      }
     })
   })
 
