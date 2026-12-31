@@ -241,7 +241,7 @@ variables. The workflow does not deploy
 to production, build a frontend, or package the edge function; no full
 application build command is configured in this repository.
 
-After `publish` succeeds, `create_release` downloads the test job's JUnit XML
+After `publish` succeeds, `create_release` downloads the parallel test jobs' JUnit XML
 artifacts, groups results by each test's tags, lists failures, and creates or
 updates a **draft** GitHub Release. It includes non-test commits since the
 previous `v*` tag and open Dependabot alerts ordered by severity. Configure
