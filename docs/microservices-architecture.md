@@ -107,7 +107,9 @@ The workflow uses the keywords in
 changed paths, including renamed files. Keyword matching is a heuristic, not
 a compatibility analysis: review the generated tag before merging. If no
 keyword matches an API change, the workflow fails and a tag must be added
-manually.
+manually. PRs changing both API and non-API paths, including renames across
+that boundary, also require a manual tag so unrelated changes cannot determine
+the API version.
 
 To override a generated tag, remove the `<!-- aipac-auto-bump -->` marker and
 edit the tag. A manually supplied tag is preserved. If a PR is retargeted away

@@ -17,7 +17,20 @@ test('uses the highest matching keyword for API changes', () => {
 
 test('uses none only when neither old nor new paths are under api', () => {
   assert.match(nextBody({ ...base, files: [{ filename: 'docs/readme.md' }] }), /bump:none$/)
-  assert.match(nextBody({ ...base, files: [{ filename: 'old/app.mjs', previous_filename: 'api/app.mjs' }] }), /bump:patch$/)
+  assert.match(nextBody({ ...base, files: [{ filename: 'api/new.mjs', previous_filename: 'api/app.mjs' }] }), /bump:patch$/)
+})
+
+test('requires a manual tag for mixed API and non-API changes', () => {
+  const mixed = { ...base, body: 'Fix an API bug and remove obsolete documentation.', files: [...api, { filename: 'docs/readme.md' }] }
+  assert.throws(() => nextBody(mixed), /Mixed API and non-API changes require a manual bump tag/)
+  assert.equal(nextBody({ ...mixed, body: `${mixed.body}\n\n<!-- aipac-auto-bump -->\nbump:major` }), mixed.body)
+  assert.equal(nextBody({ ...mixed, body: `${mixed.body}\n\nbump:patch` }), `${mixed.body}\n\nbump:patch`)
+  for (const file of [
+    { filename: 'old/app.mjs', previous_filename: 'api/app.mjs' },
+    { filename: 'api/app.mjs', previous_filename: 'old/app.mjs' },
+  ]) {
+    assert.throws(() => nextBody({ ...base, files: [file] }), /Mixed API and non-API changes require a manual bump tag/)
+  }
 })
 
 test('preserves manual tags, updates generated tags, and removes generated tags outside main', () => {
@@ -44,7 +57,7 @@ test('updates the live PR description using the paginated file list', async () =
   const fetchImpl = async (url, options) => {
     calls.push({ url, options })
     const data = options.method === 'PATCH' ? {} : url.endsWith('&page=1')
-      ? Array.from({ length: 100 }, (_, index) => ({ filename: `docs/${index}.md` }))
+      ? Array.from({ length: 100 }, (_, index) => ({ filename: `api/${index}.mjs` }))
       : url.includes('/files?') ? api : pr
     return { ok: true, json: async () => data }
   }

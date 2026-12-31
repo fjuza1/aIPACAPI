@@ -39,6 +39,11 @@ export function nextBody({ body, title, base, files, keywords }) {
   )
   let bump = 'none'
   if (apiChanged) {
+    if (files.some(file => !file.filename.startsWith('api/') ||
+      (file.previous_filename && !file.previous_filename.startsWith('api/')))) {
+      if (withoutManaged !== original.trimEnd()) return withoutManaged
+      throw new Error('Mixed API and non-API changes require a manual bump tag')
+    }
     const text = `${title}\n${withoutManaged}`
     bump = levels.find(level => keywords[level].some(keyword => matchesKeyword(text, keyword)))
     if (!bump) throw new Error('No bump keyword matched; add a bump tag manually')
