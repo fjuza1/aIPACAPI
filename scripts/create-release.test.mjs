@@ -1,6 +1,33 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildReleaseBody, sortAlerts, summarizeJunitReports } from './create-release.mjs'
+import { buildReleaseBody, getCircleArtifacts, sortAlerts, summarizeJunitReports } from './create-release.mjs'
+
+test('collects paginated reports from parallel CircleCI test jobs', async t => {
+  const originalFetch = globalThis.fetch
+  t.after(() => { globalThis.fetch = originalFetch })
+  const requests = []
+  globalThis.fetch = async url => {
+    requests.push(String(url))
+    const parsed = new URL(url)
+    if (parsed.pathname.endsWith('/workflow/workflow-id/job')) {
+      return Response.json(parsed.searchParams.has('page-token')
+        ? { items: [{ name: 'security', job_number: 2 }] }
+        : { items: [{ name: 'smoke', job_number: 1 }, { name: 'publish', job_number: 3 }], next_page_token: 'next' })
+    }
+    if (parsed.pathname.endsWith('/1/artifacts')) {
+      return Response.json(parsed.searchParams.has('page-token')
+        ? { items: [{ path: 'test-results/second.xml', url: 'https://circleci.com/second' }] }
+        : { items: [{ path: 'test-results/first.xml', url: 'https://circleci.com/first' }], next_page_token: 'next' })
+    }
+    if (parsed.pathname.endsWith('/2/artifacts')) {
+      return Response.json({ items: [{ path: 'test-results/security.xml', url: 'https://circleci.com/security' }] })
+    }
+    return new Response(parsed.pathname)
+  }
+
+  assert.deepEqual(await getCircleArtifacts('token', 'workflow-id'), ['/first', '/second', '/security'])
+  assert.equal(requests.some(url => url.includes('/3/artifacts')), false)
+})
 
 test('groups JUnit cases by tags and records failed tests', () => {
   const summary = summarizeJunitReports([`<testsuites><testsuite>
