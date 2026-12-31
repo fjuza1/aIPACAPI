@@ -125,29 +125,39 @@ async function getDependabotAlerts(token) {
   return alerts
 }
 
-async function getCircleArtifacts(circleToken, workflowId) {
+export async function getCircleArtifacts(circleToken, workflowId) {
   if (!circleToken || !workflowId) throw new Error('CIRCLE_TOKEN and CIRCLE_WORKFLOW_ID are required to download test reports.')
   const headers = { 'Circle-Token': circleToken }
-  const jobsResponse = await fetch(`${circleApi}/workflow/${workflowId}/job?limit=100`, { headers })
-  if (!jobsResponse.ok) throw new Error(`CircleCI workflow API returned ${jobsResponse.status}.`)
-  const jobs = await jobsResponse.json()
-  const testJob = jobs.items?.find(job => job.name === 'test' && job.job_number)
-  if (!testJob) throw new Error('Could not find the test job in this CircleCI workflow.')
-
-  const artifacts = []
-  let pageToken = ''
+  const testJobNames = new Set(['smoke', 'regression', 'security', 'happy', 'functional'])
+  const testJobs = []
+  let jobsPageToken = ''
   do {
     const query = new URLSearchParams({ limit: '100' })
-    if (pageToken) query.set('page-token', pageToken)
-    const response = await fetch(
-      `${circleApi}/project/gh/${repository}/${testJob.job_number}/artifacts?${query}`,
-      { headers },
-    )
-    if (!response.ok) throw new Error(`CircleCI artifact API returned ${response.status}.`)
+    if (jobsPageToken) query.set('page-token', jobsPageToken)
+    const response = await fetch(`${circleApi}/workflow/${workflowId}/job?${query}`, { headers })
+    if (!response.ok) throw new Error(`CircleCI workflow API returned ${response.status}.`)
     const page = await response.json()
-    artifacts.push(...(page.items ?? []).filter(item => /^test-results\/.*\.xml$/i.test(item.path ?? '')))
-    pageToken = page.next_page_token ?? ''
-  } while (pageToken)
+    testJobs.push(...(page.items ?? []).filter(job => testJobNames.has(job.name) && job.job_number))
+    jobsPageToken = page.next_page_token ?? ''
+  } while (jobsPageToken)
+  if (!testJobs.length) throw new Error('Could not find the test jobs in this CircleCI workflow.')
+
+  const artifacts = []
+  for (const testJob of testJobs) {
+    let pageToken = ''
+    do {
+      const query = new URLSearchParams({ limit: '100' })
+      if (pageToken) query.set('page-token', pageToken)
+      const response = await fetch(
+        `${circleApi}/project/gh/${repository}/${testJob.job_number}/artifacts?${query}`,
+        { headers },
+      )
+      if (!response.ok) throw new Error(`CircleCI artifact API returned ${response.status}.`)
+      const page = await response.json()
+      artifacts.push(...(page.items ?? []).filter(item => /^test-results\/.*\.xml$/i.test(item.path ?? '')))
+      pageToken = page.next_page_token ?? ''
+    } while (pageToken)
+  }
 
   if (artifacts.length === 0) throw new Error('No JUnit test report artifacts were found.')
   const reports = await Promise.all(artifacts.map(async artifact => {
