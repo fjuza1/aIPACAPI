@@ -1,5 +1,5 @@
 import GoTrue from 'gotrue-js';
-import { admin } from '@netlify/identity'
+import { admin, getUser } from '@netlify/identity'
 import { AUTH, DEFAULT_SIGNUP_FIELDS, DEFAULT_ROLE } from '../../shared/config.mjs';
 import { getSession, capitalise } from '../../shared/helpers.mjs';
 import { validateRegistrationInputs, validateUpdateRoleInputs, validateUserExists } from '../../validators/identity_validator.mjs';
@@ -195,7 +195,7 @@ export const deleteAccount = async (id) => {
  * @returns {Promise<Object|{writeErrors: Array<{name: string, message: string}>}>} The
  * user or a structured retrieval error.
  */
-export const getUser = async (id) => {
+export const getUserAdmin = async (id) => {
     try {
         return await admin.getUser(id);
     } catch (error) {
@@ -222,5 +222,18 @@ export const updateUserDetails = async (user, { full_name, role }) => {
         return await admin.updateUser(user.id, updates);
     } catch (err) {
         throw err;
+    }
+};
+export const getDefaultUserIdentity = async () => {
+    const { id, name, role, roles, userMetadata, appMetadata, lastSignInAt, createdAt } = await getUser()
+    return {
+        id,
+        name,
+        role,
+        roles,
+        user_metadata: userMetadata,
+        app_metadata: appMetadata,
+        last_sign_in_at: lastSignInAt,
+        created_at: createdAt
     }
 };
