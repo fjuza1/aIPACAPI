@@ -20,7 +20,7 @@
         "test:csp": "node --test scripts/netlify-identity-csp.test.mjs",
         "test:serve": "node --test scripts/serve.test.mjs",
         "test:environment": "node --test scripts/test-environment.test.mjs",
-        "test:release": "node --test scripts/release.test.mjs scripts/update-pr-bump.test.mjs",
+        "test:release": "node --test scripts/release.test.mjs",
         "test:unit:smoke": "npm run test:unit -- --grep @smoke",
         "test:api:integration": "node scripts/run-target-tests.mjs integration",
         "test:api:registration": "node scripts/run-target-tests.mjs registration",

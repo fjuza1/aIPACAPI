@@ -97,26 +97,6 @@ or empty. Set `TEST_EMAIL` and `TEST_PASSWORD` as secret project environment
 variables (or attach a context containing them to the workflow job). Never commit credentials.
 The integration suite contacts the live test deployment.
 
-### PR version bump tags
-
-The [PR bump workflow](../.github/workflows/pr-bump.yml) updates descriptions of
-open PRs targeting `main` when they are opened, edited, reopened, or updated.
-Save the generated summary in the PR description to trigger classification.
-The workflow uses the keywords in
-[Copilot instructions](../.github/copilot-instructions.md) and checks the
-changed paths, including renamed files. Keyword matching is a heuristic, not
-a compatibility analysis: review the generated tag before merging. If no
-keyword matches an API change, the workflow fails and a tag must be added
-manually. PRs changing both API and non-API paths, including renames across
-that boundary, also require a manual tag so unrelated changes cannot determine
-the API version.
-
-To override a generated tag, remove the `<!-- aipac-auto-bump -->` marker and
-edit the tag. A manually supplied tag is preserved. If a PR is retargeted away
-from `main`, remove any generated tag manually. A `bump:none` tag skips the
-version bump. The workflow runs with PR write access using only the trusted
-base revision; it does not check out or execute PR-head code.
-
 ### Secret scan before CircleCI tests
 
 [Secret scan and CircleCI tests](../.github/workflows/secret-scan-circleci.yml)
