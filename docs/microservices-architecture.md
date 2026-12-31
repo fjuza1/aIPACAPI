@@ -21,8 +21,10 @@ Do not build a custom users service, API gateway, new containers, message queues
 
 ### Authentication tests
 
-`npm run test:unit` runs the offline Mocha service tests. The tagged commands
+`npm run test:unit` and `npx mocha` run the offline Mocha service tests. The tagged commands
 such as `npm run test:unit:smoke` select Mocha tests by tag.
+The VS Code Mocha Test Explorer uses the workspace Node arguments to load
+TypeScript during test discovery.
 `npm test` and `npm run test:api:integration` run the Mocha API integration
 tests. The `ci:smoke`, `ci:happy`, `ci:functional`, `ci:regression`, and
 `ci:security` scripts run the corresponding tagged offline unit tests; they do
@@ -95,6 +97,26 @@ or empty. Set `TEST_EMAIL` and `TEST_PASSWORD` as secret project environment
 variables (or attach a context containing them to the workflow job). Never commit credentials.
 The integration suite contacts the live test deployment.
 
+### PR version bump tags
+
+The [PR bump workflow](../.github/workflows/pr-bump.yml) updates descriptions of
+open PRs targeting `main` when they are opened, edited, reopened, or updated.
+Save the generated summary in the PR description to trigger classification.
+The workflow uses the keywords in
+[Copilot instructions](../.github/copilot-instructions.md) and checks the
+changed paths, including renamed files. Keyword matching is a heuristic, not
+a compatibility analysis: review the generated tag before merging. If no
+keyword matches an API change, the workflow fails and a tag must be added
+manually. PRs changing both API and non-API paths, including renames across
+that boundary, also require a manual tag so unrelated changes cannot determine
+the API version.
+
+To override a generated tag, remove the `<!-- aipac-auto-bump -->` marker and
+edit the tag. A manually supplied tag is preserved. If a PR is retargeted away
+from `main`, remove any generated tag manually. A `bump:none` tag skips the
+version bump. The workflow runs with PR write access using only the trusted
+base revision; it does not check out or execute PR-head code.
+
 ### Secret scan before CircleCI tests
 
 [Secret scan and CircleCI tests](../.github/workflows/secret-scan-circleci.yml)
@@ -137,8 +159,8 @@ The API selects the branch's current tip, not an immutable scanned SHA; if the
 branch advances during the scan, it must be rescanned before manually relying
 on that pipeline as validation of a particular revision.
 
-The request explicitly sets `run_prod=false`, preserving the tests-only
-workflow. A missing token, HTTP error, or invalid/error pipeline response fails
+The request explicitly sets `run_prod=false`, starting the `tests` workflow.
+A missing token, HTTP error, or invalid/error pipeline response fails
 the trigger job. Its success means CircleCI accepted the pipeline, not that
 the test suite passed; inspect CircleCI's test status separately. Existing
 `TEST_EMAIL` and `TEST_PASSWORD` remain CircleCI project secrets, not GitHub
@@ -146,14 +168,19 @@ secrets for this trigger.
 
 ### Manual CircleCI build
 
-With `run_prod=false` (the default), a pipeline runs only the test job on any
-branch. Automated runs should use the scan-gated GitHub Actions workflow above,
-with CircleCI's independent automatic triggers disabled.
+With `run_prod=false` (the default), a pipeline runs the test jobs in the
+`tests` workflow on any branch. The `install-test-dependencies` job runs
+`npm ci` once and shares `node_modules` through the workflow workspace. After
+it succeeds, the test jobs can run concurrently, subject to CircleCI's
+available concurrency. Automated runs should use the scan-gated GitHub Actions
+workflow above, with CircleCI's independent automatic triggers disabled.
 
 To run the production build, select **Trigger Pipeline** in CircleCI, select
-the `main` branch, and set `run_prod` to `true`. This runs tests followed by
-production approval, promotion to `prod`, and the build. Setting
-`run_prod=true` on another branch does not run either workflow.
+the `main` branch, and set `run_prod` to `true`. This runs the test jobs in
+parallel after the same dependency setup in the production workflow, followed
+by production approval, promotion to `prod`, and the build. If dependency setup
+fails, tests and production approval do not run. Setting `run_prod=true` on
+another branch does not run any workflow.
 
 The API can trigger the workflow with the CircleCI v2 pipeline endpoint
 (replace the project slug if the project's VCS integration uses a different
@@ -192,8 +219,8 @@ variables. The workflow does not deploy
 to production, build a frontend, or package the edge function; no full
 application build command is configured in this repository.
 
-After `publish` succeeds, `create_release` downloads the test job's JUnit XML
-artifacts, groups results by each test's tags, lists failures, and creates or
+After `publish` succeeds, `create_release` downloads the parallel tagged test
+jobs' JUnit XML artifacts, groups results by each test's tags, lists failures, and creates or
 updates a **draft** GitHub Release. It includes non-test commits since the
 previous `v*` tag and open Dependabot alerts ordered by severity. Configure
 `CIRCLE_TOKEN` in the restricted `prod-promotion` context with permission to
