@@ -102,6 +102,13 @@ test('skips commits without a matching merged pull request', t => {
   assert.doesNotMatch(result.commands, /npm version|npm publish/)
 })
 
+test('skips version bumps when the merged PR requests none', t => {
+  const result = runRelease(t, { body: 'bump:none' })
+  assert.equal(result.status, 0, result.stderr)
+  assert.match(result.commands, new RegExp(`git push origin ${sha}:refs/tags/tested-no-release-${sha}`))
+  assert.doesNotMatch(result.commands, /npm version|npm publish/)
+})
+
 test('fails if a skipped commit cannot be recorded', t => {
   const result = runRelease(t, { pulls: [], env: { PUSH_STATUS: '1' } })
   assert.notEqual(result.status, 0)
