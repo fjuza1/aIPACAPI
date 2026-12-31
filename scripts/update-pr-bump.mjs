@@ -67,7 +67,7 @@ export async function updatePullRequest({ apiUrl, repository, number, token, ins
     const pr = await request(baseUrl)
     if (pr.state !== 'open') return
     let files = []
-    if (pr.base.ref === 'main') {
+    if (pr.base.ref === 'main' && !(pr.body ?? '').replace(managedTag, '').match(tag)) {
       if (pr.changed_files >= 3000) throw new Error('PR file list may be truncated; add the bump tag manually')
       for (let page = 1; page <= 30; page++) {
         const batch = await request(`${baseUrl}/files?per_page=100&page=${page}`)
