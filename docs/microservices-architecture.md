@@ -102,6 +102,12 @@ The integration suite contacts the live test deployment.
 The [PR bump workflow](../.github/workflows/pr-bump.yml) updates descriptions of
 open PRs targeting `main` when they are opened, edited, reopened, or updated.
 Save the generated summary in the PR description to trigger classification.
+GitHub runs `pull_request_target` workflows from the repository's default
+branch, currently `prod`. The workflow must therefore be promoted to `prod`
+before it can run for PRs targeting `main`. It checks out the trusted `main`
+base revision for the classifier. After promotion, edit and save an existing
+PR description to trigger it; Copilot's summary button does not add the tag
+directly.
 The workflow uses the keywords in
 [Copilot instructions](../.github/copilot-instructions.md) and checks the
 changed paths, including renamed files and PRs that also change non-API files.
@@ -115,8 +121,10 @@ Review the generated tag before merging.
 To override a generated tag, remove the `<!-- aipac-auto-bump -->` marker and
 edit the tag. A manually supplied tag is preserved. If a PR is retargeted away
 from `main`, remove any generated tag manually. A `bump:none` tag skips the
-version bump. The workflow runs with PR write access using only the trusted
-base revision; it does not check out or execute PR-head code.
+version bump when processed by `scripts/release.sh`. The current CircleCI
+release job only tests that script; it does not execute it to update versions.
+The workflow runs with PR write access using only the trusted base revision; it
+does not check out or execute PR-head code.
 
 ### Secret scan before CircleCI tests
 
