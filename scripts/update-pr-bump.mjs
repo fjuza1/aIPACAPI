@@ -7,6 +7,28 @@ const managedTag = /(?:\r?\n){0,2}<!-- aipac-auto-bump -->\r?\nbump:(?:major|min
 const tag = /^[ \t]*bump:(major|minor|patch|none)[ \t]*$/gim
 const levels = ['major', 'minor', 'patch']
 
+export function stripFencedCode(markdown) {
+  const lines = markdown.split(/\r?\n/)
+  const visible = []
+  let fence = null
+
+  for (const line of lines) {
+    if (fence) {
+      if (new RegExp(`^ {0,3}${fence.char === '`' ? '`' : '~'}{${fence.length},}[\\t ]*$`).test(line)) fence = null
+      continue
+    }
+
+    const opening = /^ {0,3}(`{3,}|~{3,})/.exec(line)
+    if (opening) {
+      fence = { char: opening[1][0], length: opening[1].length }
+      continue
+    }
+    visible.push(line)
+  }
+
+  return visible.join('\n')
+}
+
 export function readKeywords(instructions) {
   const keywords = {}
   for (const level of levels) {
@@ -28,7 +50,7 @@ function matchesKeyword(text, keyword) {
 export function nextBody({ body, title, base, files, keywords }) {
   const original = body ?? ''
   const withoutManaged = original.replace(managedTag, '').trimEnd()
-  const manualTags = [...withoutManaged.matchAll(tag)]
+  const manualTags = [...stripFencedCode(withoutManaged).matchAll(tag)]
   if (base !== 'main') return withoutManaged === original.trimEnd() ? original : withoutManaged
   if (manualTags.length > 1) throw new Error('Multiple manual bump tags found in the PR description')
   if (manualTags.length === 1) return withoutManaged === original.trimEnd() ? original : withoutManaged
@@ -72,7 +94,7 @@ export async function updatePullRequest({ apiUrl, repository, number, token, ins
     const pr = await request(baseUrl)
     if (pr.state !== 'open') return
     let files = []
-    if (pr.base.ref === 'main' && !(pr.body ?? '').replace(managedTag, '').match(tag)) {
+    if (pr.base.ref === 'main' && !stripFencedCode((pr.body ?? '').replace(managedTag, '')).match(tag)) {
       if (pr.changed_files >= 3000) throw new Error('PR file list may be truncated; add the bump tag manually')
       for (let page = 1; page <= 30; page++) {
         const batch = await request(`${baseUrl}/files?per_page=100&page=${page}`)
@@ -86,7 +108,7 @@ export async function updatePullRequest({ apiUrl, repository, number, token, ins
     if (body === (pr.body ?? '')) return
     const latest = await request(baseUrl)
     if (latest.body !== pr.body || latest.title !== pr.title || latest.head.sha !== pr.head.sha ||
-        latest.base.ref !== pr.base.ref || latest.state !== pr.state) continue
+      latest.base.ref !== pr.base.ref || latest.state !== pr.state) continue
     await request(baseUrl, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
