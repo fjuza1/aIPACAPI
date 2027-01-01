@@ -92,13 +92,6 @@ export async function handler(event, context) {
       if (action === 'user_details')
         return handleRes('user', getUserFromSession(user));
       if (action === 'get_user') {
-        const { authenticated } = validateAccess(user, requestMethod)
-        if (!authenticated || !token || typeof user.sub !== 'string' || !user.sub.trim())
-          return {
-            statusCode: base_response_object.unauth.sts,
-            headers: REQ_HEADERS,
-            body: JSON.stringify(base_response_object.unauth),
-          }
         const identity = await getDefaultUserIdentity(token, user.sub)
         return handleRes('user', identity, { req: requestMethod })
       }
