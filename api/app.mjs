@@ -68,23 +68,32 @@ export async function handler(event, context) {
     const user = resolveUser(context?.clientContext?.user, token)
 
     if (!isNonDBQuery) {
-      const { authenticated, authorized } = validateAccess(user, requestMethod)
-      if (!authenticated)
+      if (type !== 'user') {
+        const { authenticated, authorized } = validateAccess(user, requestMethod)
+        if (!authenticated)
+          return {
+            statusCode: base_response_object.unauth.sts,
+            headers: REQ_HEADERS,
+            body: JSON.stringify(base_response_object.unauth),
+          }
+        if (authorized === false)
+          return {
+            statusCode: base_response_object.operationRefused.sts,
+            headers: REQ_HEADERS,
+            body: JSON.stringify(base_response_object.operationRefused),
+          }
+      }
+    }
+    if (!isBase64Encoded && body) parsedBody = parseBody(body)
+    // Session-inspection endpoints are method-agnostic (read-only); login/logout stay POST-only below.
+    if (type === 'user') {
+      const { authenticated } = validateAccess(user, requestMethod)
+      if (!authenticated || !token || typeof user.sub !== 'string' || !user.sub.trim())
         return {
           statusCode: base_response_object.unauth.sts,
           headers: REQ_HEADERS,
           body: JSON.stringify(base_response_object.unauth),
         }
-      if (authorized === false)
-        return {
-          statusCode: base_response_object.operationRefused.sts,
-          headers: REQ_HEADERS,
-          body: JSON.stringify(base_response_object.operationRefused),
-        }
-    }
-    if (!isBase64Encoded && body) parsedBody = parseBody(body)
-    // Session-inspection endpoints are method-agnostic (read-only); login/logout stay POST-only below.
-    if (type === 'user') {
       if (action === 'sessionValidity')
         return handleRes('session', validateSession(user))
       if (action === 'user_details')
