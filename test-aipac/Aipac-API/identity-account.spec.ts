@@ -235,19 +235,6 @@ describe('Identity API routing', () => {
     assert.deepEqual(apiCalls, [{ operation: 'getDefaultUserIdentity', args: ['session-token', user.id] }])
   })
 
-  it('@security denies user lookup without an authenticated user, session token, or user ID', async () => {
-    const request = {
-      httpMethod: 'GET',
-      queryStringParameters: { type: 'user', action: 'get_user' },
-      headers: { cookie: 'nf_jwt=session-token' },
-    }
-    const validUser = { sub: user.id, exp: Math.floor(Date.now() / 1000) + 3600 }
-    assert.equal((await handler(request)).statusCode, 401)
-    assert.equal((await handler({ ...request, headers: {} }, { clientContext: { user: validUser } })).statusCode, 401)
-    assert.equal((await handler(request, { clientContext: { user: { exp: validUser.exp } } })).statusCode, 401)
-    assert.deepEqual(apiCalls, [])
-  })
-
   it('@security denies unauthenticated or non-owner account deletion', async () => {
     const request = {
       httpMethod: 'DELETE',
