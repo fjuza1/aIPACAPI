@@ -82,11 +82,16 @@ describe('identity registration', () => {
 })
 
 describe('identity registration API routing', () => {
-  let handler: (event: object) => Promise<{ statusCode: number; body: string }>
+  let handler: (event: object) => Promise<{
+    statusCode: number
+    body: string
+    headers?: Record<string, string>
+  }>
 
   before(async () => {
     const app = await esmock('../../api/app.mjs', {
       '../../api/services/identity/session.mjs': {
+        login: async () => ({ token: { access_token: 'test-access-token' } }),
         registerUser: async ({ email, password }: { email?: string; password?: string }) =>
           email && password
             ? { id: user.id, email: user.email }
@@ -108,6 +113,18 @@ describe('identity registration API routing', () => {
     assert.deepEqual(JSON.parse(response.body).user, user)
   })
 
+  it('@happy accepts login requests without an existing session', async () => {
+    const response = await handler({
+      httpMethod: 'POST',
+      queryStringParameters: { type: 'user', action: 'login' },
+      body: JSON.stringify(credentials),
+      headers: {},
+    })
+
+    assert.equal(response.statusCode, 201)
+    assert.match(response.headers?.['Set-Cookie'] ?? '', /^nf_jwt=test-access-token;/)
+  })
+
   it('@regression returns validation errors for invalid registration requests', async () => {
     const response = await handler({
       httpMethod: 'POST',
@@ -120,5 +137,15 @@ describe('identity registration API routing', () => {
     assert.deepEqual(JSON.parse(response.body).writeErrors, [
       { name: 'email', message: 'Email is required.' },
     ])
+  })
+
+  it('@security still requires authentication for identity lookup', async () => {
+    const response = await handler({
+      httpMethod: 'GET',
+      queryStringParameters: { type: 'user', action: 'get_user' },
+      headers: {},
+    })
+
+    assert.equal(response.statusCode, 401)
   })
 })

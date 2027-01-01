@@ -66,23 +66,25 @@ export async function handler(event, context) {
       .map(q => q.trim())
       .includes(rawQuery)
     const user = resolveUser(context?.clientContext?.user, token)
+    const isPublicUserAction =
+      type === 'user' &&
+      ((requestMethod === 'POST' && ['login', 'register', 'logout'].includes(action)) ||
+        (requestMethod === 'GET' && action === 'sessionValidity'))
 
-    if (!isNonDBQuery) {
-      if (type !== 'user') {
-        const { authenticated, authorized } = validateAccess(user, requestMethod)
-        if (!authenticated)
-          return {
-            statusCode: base_response_object.unauth.sts,
-            headers: REQ_HEADERS,
-            body: JSON.stringify(base_response_object.unauth),
-          }
-        if (authorized === false)
-          return {
-            statusCode: base_response_object.operationRefused.sts,
-            headers: REQ_HEADERS,
-            body: JSON.stringify(base_response_object.operationRefused),
-          }
-      }
+    if (!isNonDBQuery && !isPublicUserAction) {
+      const { authenticated, authorized } = validateAccess(user, requestMethod)
+      if (!authenticated)
+        return {
+          statusCode: base_response_object.unauth.sts,
+          headers: REQ_HEADERS,
+          body: JSON.stringify(base_response_object.unauth),
+        }
+      if (authorized === false)
+        return {
+          statusCode: base_response_object.operationRefused.sts,
+          headers: REQ_HEADERS,
+          body: JSON.stringify(base_response_object.operationRefused),
+        }
     }
     if (!isBase64Encoded && body) parsedBody = parseBody(body)
     // Session-inspection endpoints are method-agnostic (read-only); login/logout stay POST-only below.
