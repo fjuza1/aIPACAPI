@@ -51,14 +51,11 @@ export const validateSession = user => {
  */
 export const getUserFromSession = user => {
     if (!user || userHasExpired(user)) return { valid: false }
-    const { email, app_metadata, user_metadata, exp } = user
     return {
-        email,
-        app_metadata,
-        user_metadata,
+        ...user,
         valid: true,
         token: {
-            expires_at: exp ? new Date(exp * 1000) : undefined,
+            expires_at: user?.exp ? new Date(user.exp * 1000) : undefined,
             valid: true,
             is_utc: false,
         },
