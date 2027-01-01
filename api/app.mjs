@@ -66,8 +66,12 @@ export async function handler(event, context) {
       .map(q => q.trim())
       .includes(rawQuery)
     const user = resolveUser(context?.clientContext?.user, token)
+    const isPublicUserAction =
+      type === 'user' &&
+      ((requestMethod === 'POST' && ['login', 'register', 'logout'].includes(action)) ||
+        (requestMethod === 'GET' && action === 'sessionValidity'))
 
-    if (!isNonDBQuery) {
+    if (!isNonDBQuery && !isPublicUserAction) {
       if (type !== 'user') {
         const { authenticated, authorized } = validateAccess(user, requestMethod)
         if (!authenticated)
