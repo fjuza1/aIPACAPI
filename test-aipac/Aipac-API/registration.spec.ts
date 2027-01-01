@@ -82,7 +82,11 @@ describe('identity registration', () => {
 })
 
 describe('identity registration API routing', () => {
-  let handler: (event: object) => Promise<{ statusCode: number; body: string }>
+  let handler: (event: object) => Promise<{
+    statusCode: number
+    body: string
+    headers?: Record<string, string>
+  }>
 
   before(async () => {
     const app = await esmock('../../api/app.mjs', {
@@ -117,7 +121,7 @@ describe('identity registration API routing', () => {
       headers: {},
     })
 
-    assert.equal(response.statusCode, 200)
+    assert.equal(response.statusCode, 201)
     assert.match(response.headers?.['Set-Cookie'] ?? '', /^nf_jwt=test-access-token;/)
   })
 
