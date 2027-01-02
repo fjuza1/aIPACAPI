@@ -93,3 +93,4 @@ export const EMAIL_BLACKLIST = ['@proton', '@protonmail'];
 export const ALLOW_FREEMAIL = {
     allowFreemail: true
 }
+export const UNAUTHORIZED_ROUTES = ['login', 'register', 'user_details'];
