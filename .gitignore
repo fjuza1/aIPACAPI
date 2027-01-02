@@ -160,3 +160,4 @@ vite.config.ts.timestamp-*
 .md*
 # Local Netlify folder
 .netlify
+help/
