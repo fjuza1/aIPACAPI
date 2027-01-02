@@ -201,7 +201,7 @@ test('integration runner logs in before the test and uses the configured target'
             const action = url.searchParams.get('action')
             actions.push(action)
             response.writeHead(request.headers.cookie === `nf_jwt=${token}` ? 200 : 401, { 'Content-Type': 'application/json' })
-            response.end(JSON.stringify(action === 'sessionValidity' ? { session: { valid: true } } : { user: { id: userId } }))
+            response.end(JSON.stringify(action === 'sessionValidity' ? { session: { valid: true } } : { user: { sub: userId } }))
         } else {
             response.writeHead(404).end()
         }
@@ -260,7 +260,7 @@ test('integration hook uses local .env credentials before each test', async t =>
         } else if (['sessionValidity', 'get_user'].includes(url.searchParams.get('action'))) {
             const action = url.searchParams.get('action')
             response.writeHead(request.headers.cookie === `nf_jwt=${token}` ? 200 : 401, { 'Content-Type': 'application/json' })
-            response.end(JSON.stringify(action === 'sessionValidity' ? { session: { valid: true } } : { user: { id: userId } }))
+            response.end(JSON.stringify(action === 'sessionValidity' ? { session: { valid: true } } : { user: { sub: userId } }))
         } else {
             response.writeHead(404).end()
         }
