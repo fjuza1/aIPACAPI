@@ -2,7 +2,6 @@ import { strict as assert } from 'node:assert'
 import { expect } from 'chai'
 import {
   getSignatureFromSession,
-  getDefaultUserIdentity,
   getUserFromSession,
   resolveUser,
   validateAccess,
@@ -23,50 +22,6 @@ interface SessionPayload {
 describe('identity service', () => {
   it('@smoke session module loads and rejects an empty session', () => {
     expect(validateSession(undefined)).to.deep.equal({ valid: false })
-  })
-
-  describe('getDefaultUserIdentity', () => {
-    it('@happy fetches and maps the signed-in user from Identity', async () => {
-      const identity = {
-        id: 'identity-user-id',
-        role: 'authenticated',
-        user_metadata: { full_name: 'Example User' },
-        app_metadata: { roles: ['Reader'] },
-        last_sign_in_at: '2026-12-30T00:00:00Z',
-        created_at: '2026-12-01T00:00:00Z',
-      }
-      let calls = 0
-      const originalFetch = globalThis.fetch
-      globalThis.fetch = async (input, init) => {
-        calls++
-        assert.match(String(input), /\/user$/)
-        assert.equal(new Headers(init?.headers).get('Authorization'), 'Bearer session-token')
-        assert.equal(init?.redirect, 'error')
-        return Response.json(identity)
-      }
-      try {
-        assert.deepEqual(await getDefaultUserIdentity('session-token', identity.id), {
-          ...identity,
-          name: 'Example User',
-          roles: ['Reader'],
-        })
-        assert.equal(calls, 1)
-      } finally {
-        globalThis.fetch = originalFetch
-      }
-    })
-
-    it('@security rejects Identity errors and profiles belonging to another user', async () => {
-      const originalFetch = globalThis.fetch
-      try {
-        globalThis.fetch = async () => new Response(null, { status: 401 })
-        await assert.rejects(getDefaultUserIdentity('session-token', 'current-user'), /HTTP 401/)
-        globalThis.fetch = async () => Response.json({ id: 'another-user' })
-        await assert.rejects(getDefaultUserIdentity('session-token', 'current-user'), /does not match/)
-      } finally {
-        globalThis.fetch = originalFetch
-      }
-    })
   })
 
   it('@smoke extracts the JWT signature from a session token', () => {

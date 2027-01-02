@@ -191,10 +191,6 @@ describe('Identity API routing', () => {
   before(async () => {
     const app = await esmock('../../api/app.mjs', {
       '../../api/services/identity/session.mjs': {
-        getDefaultUserIdentity: async (token: string, id: string) => {
-          apiCalls.push({ operation: 'getDefaultUserIdentity', args: [token, id] })
-          return { id }
-        },
         deleteAccount: async (id: string) => {
           apiCalls.push({ operation: 'deleteAccount', args: [id] })
           if (id === 'delete-error-id') {
@@ -220,19 +216,35 @@ describe('Identity API routing', () => {
     apiCalls.length = 0
   })
 
-  it('@functional looks up the signed-in user using the session token and verified ID', async () => {
+  it('@functional returns verified session claims for the signed-in user', async () => {
+    const verifiedUser = {
+      sub: user.id,
+      email: credentials.email,
+      app_metadata: { roles: ['Reader'] },
+      exp: Math.floor(Date.now() / 1000) + 3600,
+    }
     const request = {
       httpMethod: 'GET',
       queryStringParameters: { type: 'user', action: 'get_user' },
-      headers: { cookie: 'nf_jwt=session-token' },
+      headers: {},
     }
     const context = {
-      clientContext: { user: { sub: user.id, exp: Math.floor(Date.now() / 1000) + 3600 } },
+      clientContext: { user: verifiedUser },
     }
     const response = await handler(request, context)
     assert.equal(response.statusCode, 200)
-    assert.deepEqual(JSON.parse(response.body).user, { id: user.id })
-    assert.deepEqual(apiCalls, [{ operation: 'getDefaultUserIdentity', args: ['session-token', user.id] }])
+    assert.deepEqual(JSON.parse(response.body).user, verifiedUser)
+    assert.deepEqual(apiCalls, [])
+  })
+
+  it('@security denies get_user when the request has no authenticated user', async () => {
+    const response = await handler({
+      httpMethod: 'GET',
+      queryStringParameters: { type: 'user', action: 'get_user' },
+      headers: {},
+    })
+    assert.equal(response.statusCode, 401)
+    assert.deepEqual(apiCalls, [])
   })
 
   it('@security denies unauthenticated or non-owner account deletion', async () => {

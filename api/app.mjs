@@ -4,21 +4,19 @@ import {
   db_skills,
   db_journey,
   db_projects,
-  db_certs,
   base_response_object,
-  REQ_HEADERS
+  REQ_HEADERS,
+  UNAUTHORIZED_ROUTES
 } from './shared/config.mjs'
 import {
   validateSession,
   getUserFromSession,
-  getDefaultUserIdentity,
   getSignatureFromSession,
   validateAccess,
   resolveUser,
   login,
   registerUser,
-  deleteAccount,
-  updateRole
+  deleteAccount
 } from './services/identity/session.mjs'
 import { getSks, getSk } from './services/skills/get_skills.mjs'
 import { addSkill, updateSkill } from './services/skills/manipulateSkills.mjs'
@@ -68,7 +66,7 @@ export async function handler(event, context) {
     const user = resolveUser(context?.clientContext?.user, token)
 
     if (!isNonDBQuery) {
-      if (type !== 'user') {
+      if (!UNAUTHORIZED_ROUTES.includes(action)) {
         const { authenticated, authorized } = validateAccess(user, requestMethod)
         if (!authenticated)
           return {
@@ -87,20 +85,12 @@ export async function handler(event, context) {
     if (!isBase64Encoded && body) parsedBody = parseBody(body)
     // Session-inspection endpoints are method-agnostic (read-only); login/logout stay POST-only below.
     if (type === 'user') {
-      const { authenticated } = validateAccess(user, requestMethod)
-      if (!authenticated || !token || typeof user.sub !== 'string' || !user.sub.trim())
-        return {
-          statusCode: base_response_object.unauth.sts,
-          headers: REQ_HEADERS,
-          body: JSON.stringify(base_response_object.unauth),
-        }
       if (action === 'sessionValidity')
         return handleRes('session', validateSession(user))
       if (action === 'user_details')
         return handleRes('user', getUserFromSession(user));
       if (action === 'get_user') {
-        const identity = await getDefaultUserIdentity(token, user.sub)
-        return handleRes('user', identity, { req: requestMethod })
+        return handleRes('user', user, { req: requestMethod })
       }
       if (action === 'signature')
         return handleRes('signature', getSignatureFromSession(token))
